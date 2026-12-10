@@ -14,7 +14,8 @@ async function lookup(req: Request, raw: unknown) {
   if (!phone) return fail('Phone number is not valid.');
   const cust = await findCustomer(c.merchantId, phone);
   if (!cust) return ok({ customer: null, lastOrder: null });
-  return ok({ customer: cust, lastOrder: await lastOrder(c.merchantId, cust.id) });
+  try { return ok({ customer: cust, lastOrder: await lastOrder(c.merchantId, cust.id) }); }
+  catch { return fail('Historique Clover indisponible ou en cours de lecture. Réessayez. / Clover history unavailable or loading. Retry.',503); }
 }
 
 export async function POST(req: Request) {

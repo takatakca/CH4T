@@ -1,0 +1,96 @@
+import { cloverGet, mpath } from '../clover/api';
+
+export interface OrderSummary {
+  id: string;
+  createdTime: number;
+  totalCents: number | null;
+  state: string | null;
+}
+interface CloverOrder {
+  id?: string;
+  createdTime?: number;
+  total?: number;
+  state?: string;
+  customers?: { elements?: { id?: string }[] };
+}
+const PAGE_SIZE = 100;
+async function orderPage(mid: string, offset: number) {
+  const r = await cloverGet<{ elements?: CloverOrder[] }>(mid, mpath(mid, '/orders'), {
+    expand: 'customers',
+    limit: PAGE_SIZE,
+    offset,
+  });
+  if (!r.ok || !Array.isArray(r.json?.elements)) throw new Error('Clover order history is unavailable.');
+  return r.json.elements;
+}
+export async function customerHistoryPage(mid: string, customerId: string, offset: number) {
+  const page = await orderPage(mid, offset);
+  const orders: OrderSummary[] = [];
+  for (const o of page)
+    if (o.id && Number.isFinite(o.createdTime) && o.customers?.elements?.some((c) => c.id === customerId)) {
+      orders.push({
+        id: o.id,
+        createdTime: o.createdTime!,
+        totalCents: Number.isFinite(o.total) ? o.total! : null,
+        state: o.state ?? null,
+      });
+    }
+  return { orders, nextOffset: page.length === PAGE_SIZE ? offset + PAGE_SIZE : null };
+}
+
+// Clover's customer resource does not document an orders expansion. Build a short-lived
+// merchant-local index from the orders collection, retaining only the newest reference per customer.
+type OrderIndex = {
+  latest: Map<string, { id: string; at: number }>;
+  offset: number;
+  ready: boolean;
+  touched: number;
+  completedAt: number;
+  loading?: Promise<void>;
+};
+const indexes = new Map<string, OrderIndex>();
+const ttl = 300000;
+export const clearOrderIndexes = () => indexes.clear();
+
+async function advanceIndex(mid: string, index: OrderIndex) {
+  // Bound upstream calls per refresh. Large merchants resume at the next offset.
+  for (let i = 0; i < 5; i++) {
+    const page = await orderPage(mid, index.offset);
+    for (const o of page) {
+      if (!o.id || !Number.isFinite(o.createdTime)) continue;
+      for (const c of o.customers?.elements ?? []) {
+        if (!c.id) continue;
+        const prev = index.latest.get(c.id);
+        if (!prev || o.createdTime! > prev.at || (o.createdTime === prev.at && o.id > prev.id))
+          index.latest.set(c.id, { id: o.id, at: o.createdTime! });
+      }
+    }
+    index.offset += page.length;
+    if (page.length < PAGE_SIZE) {
+      index.ready = true;
+      index.completedAt = Date.now();
+      return;
+    }
+  }
+}
+export async function latestOrderId(mid: string, customerId: string) {
+  const now = Date.now();
+  for (const [key, entry] of indexes) {
+    if (!entry.loading && now - (entry.ready ? entry.completedAt : entry.touched) > ttl) indexes.delete(key);
+  }
+  let entry = indexes.get(mid);
+  if (!entry) {
+    entry = { latest: new Map(), offset: 0, ready: false, touched: now, completedAt: 0 };
+    indexes.set(mid, entry);
+  }
+  entry.touched = now;
+  if (!entry.ready) {
+    const current = entry;
+    current.loading ??= advanceIndex(mid, current).finally(() => {
+      current.loading = undefined;
+    });
+    await current.loading;
+  }
+  if (!entry.ready) throw new Error('Clover history is still loading. Refresh to continue.');
+  return entry.latest.get(customerId)?.id ?? null;
+}

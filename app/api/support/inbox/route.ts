@@ -4,12 +4,28 @@ import { isCtx, requireMerchant } from '@/lib/core/guard';
 import { ok, fail, readJson } from '@/lib/core/http';
 import { getStore } from '@/lib/core/store';
 import { filters, inboxScreen } from '@/lib/domain/inbox';
+import { customerHistoryPage } from '@/lib/domain/orders';
+import type { Thread } from '@/lib/domain/support';
 import { triage } from '@/lib/domain/triage';
 
 export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   const input = await readJson(req);
   if (!input) return fail('JSON body required.');
+  if (input.action === 'history') {
+    const c = await requireMerchant(req, 'premium', { action: 'support.lookup' });
+    if (!isCtx(c)) return c;
+    const thread = await getStore().get<Thread>('threads', String(input.id));
+    if (!thread || thread.merchantId !== c.merchantId || !thread.data.cloverCustomerId)
+      return fail('Thread not found.', 404);
+    const offset = input.offset ?? 0;
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483500) return fail('Invalid offset.');
+    try {
+      return ok(await customerHistoryPage(c.merchantId, thread.data.cloverCustomerId, offset));
+    } catch {
+      return fail('Historique Clover indisponible / Clover history unavailable.', 503);
+    }
+  }
   const read = input.action === 'search';
   const c = await requireMerchant(req, 'base', read ? {} : { action: 'support.threads' });
   if (!isCtx(c)) return c;

@@ -9,8 +9,8 @@ beforeEach(async () => {
   clearCustomerCache();
   fakeClover([(u) => {
     if (u.pathname.endsWith('/customers')) return { elements: [{ id: 'CUSTANA00001', firstName: 'Ana', lastName: 'B', phoneNumbers: { elements: [{ phoneNumber: '+1 514 555 0101' }] } }] };
-    if (u.pathname.endsWith('/customers/CUSTANA00001')) return { orders: { elements: [{ id: 'ORDOLD000001', createdTime: 1 }, { id: 'ORDNEW000001', createdTime: 9 }] } };
-    if (u.pathname.endsWith('/orders/ORDNEW000001')) return { id: 'ORDNEW000001', total: 2300, createdTime: 9, lineItems: { elements: [{ name: 'Poutine' }] } };
+    if (u.pathname.endsWith('/orders')) return { elements: [1,9].map((at)=>({ id: at===1?'ORDOLD000001':'ORDNEW000001', createdTime:at, customers:{elements:[{id:'CUSTANA00001'}]} })) };
+    if (u.pathname.endsWith('/orders/ORDNEW000001')) return { id: 'ORDNEW000001', total: 2300, createdTime: 9, customers:{elements:[{id:'CUSTANA00001'}]}, lineItems: { elements: [{ name: 'Poutine' }] } };
     return undefined;
   }]);
   await connect();

@@ -123,14 +123,28 @@ export async function inboxScreen(mid: string, f: Filters, page: number) {
     getStore().list<{ name: string; filters: Filters }>('inbox_views', { merchantId: mid, limit: 100 }),
   ]);
   const { lastOrder } = await import('./support');
-  const rows = await Promise.all(
-    result.rows.map(async (thread) => ({
-      ...thread,
-      last:
-        thread.status === 'open' && thread.cloverCustomerId
-          ? await lastOrder(mid, thread.cloverCustomerId).catch(() => null)
-          : null,
-    })),
+  const customerIds = new Set(
+    result.rows
+      .filter((t) => t.status === 'open')
+      .map((t) => t.cloverCustomerId)
+      .filter((id): id is string => !!id),
   );
+  const contexts = new Map<string, { last: Awaited<ReturnType<typeof lastOrder>>; orderUnavailable: boolean }>(
+    await Promise.all(
+      [...customerIds].map(async (id) => {
+        try {
+          return [id, { last: await lastOrder(mid, id), orderUnavailable: false }] as const;
+        } catch {
+          return [id, { last: null, orderUnavailable: true }] as const;
+        }
+      }),
+    ),
+  );
+  const rows = result.rows.map((thread) => ({
+    ...thread,
+    ...((thread.status === 'open' && thread.cloverCustomerId
+      ? contexts.get(thread.cloverCustomerId)
+      : undefined) ?? { last: null, orderUnavailable: false }),
+  }));
   return { ...result, rows, report, views: views.map((d) => ({ id: d.id, ...d.data })) };
 }

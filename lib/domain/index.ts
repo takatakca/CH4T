@@ -29,7 +29,8 @@ export const tierFeatures: TierFeatures = {
     ['Aucun envoi automatique : vous gardez la main', 'No automatic sending: you stay in control'],
   ],
   premium: [
-    ['Bientôt : historique complet des commandes du client, notifications d’état de commande', 'Coming: the customer’s full order history, order status notifications'],
+    ['Historique des commandes Clover accessibles pour le client du dossier', 'Available Clover order history for the customer on a case'],
+    ['Bientôt : notifications d’état de commande', 'Coming: order status notifications'],
   ],
   vip: [
     ['Bientôt : suivi TR4CKER et soldes LOY4LTY / REW4RDS dans le fil', 'Coming: TR4CKER tracking and LOY4LTY / REW4RDS balances in the thread'],

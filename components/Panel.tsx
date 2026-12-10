@@ -12,7 +12,7 @@ export async function Panel({ ctx, section }: { ctx: PageCtx; section: string; q
   const { lang } = ctx;
   switch (section) {
     case '':
-    case 'closed': return <Inbox initial={await inboxScreen(ctx.merchantId!, filters({status:section || 'open'}), 1)} key={section} lang={lang} closed={section === 'closed'} canEdit={ctx.can('support.threads')} verified={ctx.roleVerified} />;
+    case 'closed': return <Inbox history={ctx.tier !== 'base' && ctx.can('support.lookup')} initial={await inboxScreen(ctx.merchantId!, filters({status:section || 'open'}), 1)} key={section} lang={lang} closed={section === 'closed'} canEdit={ctx.can('support.threads')} verified={ctx.roleVerified} />;
     case 'new': return (
       <Card title={pick(lang, 'Nouveau fil', 'New thread')} icon="plus" sub={pick(lang, 'Le client est retrouvé dans Clover par son téléphone.', 'The customer is found in Clover by phone.')}>
         <ApiForm action="/api/support/threads" fields={[

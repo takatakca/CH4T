@@ -3,6 +3,7 @@
 // exception is granted (Pierre). So this module has no sending code at all: it keeps internal threads (notes, status)
 // and human reply templates the staff copy into their own channel.
 //  - A thread is keyed by the customer's phone; it shows the Clover customer and their last order.
+import { latestOrderId, clearOrderIndexes } from './orders';
 import { updateThread } from './thread-store';
 import crypto from 'node:crypto';
 import { cloverGet, cloverGetAll, mpath } from '../clover/api';
@@ -37,11 +38,11 @@ export async function findCustomer(mid: string, phone: string): Promise<{ id: st
 
 /** The customer's last Clover order (number of items, total, date). */
 export async function lastOrder(mid: string, customerId: string): Promise<{ id: string; totalCents: number; createdTime: number; items: string[] } | null> {
-  const r = await cloverGet<any>(mid, mpath(mid, `/customers/${encodeURIComponent(customerId)}`), { expand: 'orders' });
-  const orders = ((r.json?.orders?.elements ?? []) as any[]).filter((o) => o.id).sort((a, b) => (Number(b.createdTime) || 0) - (Number(a.createdTime) || 0));
-  if (!orders.length) return null;
-  const o = await cloverGet<any>(mid, mpath(mid, `/orders/${encodeURIComponent(orders[0].id)}`), { expand: 'lineItems' });
-  if (!o.ok || !o.json) return null;
+  const orderId = await latestOrderId(mid, customerId);
+  if (!orderId) return null;
+  const o = await cloverGet<any>(mid, mpath(mid, `/orders/${encodeURIComponent(orderId)}`), { expand: 'lineItems,customers' });
+  if (!o.ok || !o.json) throw new Error('Clover order detail unavailable.');
+  if (o.json.id !== orderId || !o.json.customers?.elements?.some((c: {id?:string}) => c.id === customerId)) return null;
   return { id: String(o.json.id), totalCents: Number(o.json.total) || 0, createdTime: Number(o.json.createdTime) || 0, items: ((o.json.lineItems?.elements ?? []) as any[]).map((l) => String(l.name ?? '')).slice(0, 20) };
 }
 
@@ -83,4 +84,4 @@ export async function addTemplate(mid: string, input: Record<string, unknown>): 
   return { ok: true };
 }
 
-export const clearCustomerCache = () => cache.clear();
+export function clearCustomerCache() { cache.clear(); clearOrderIndexes(); }

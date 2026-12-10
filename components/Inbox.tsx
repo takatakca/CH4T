@@ -2,6 +2,7 @@
 
 import styles from './Inbox.module.css';
 import { useState, type FormEvent } from 'react';
+import type { OrderSummary } from '@/lib/domain/orders';
 import type { Filters, inboxScreen } from '@/lib/domain/inbox';
 
 type Screen = Awaited<ReturnType<typeof inboxScreen>>;
@@ -21,12 +22,14 @@ async function request(payload: Payload) {
 }
 
 export function Inbox({
+  history,
   initial,
   lang,
   closed,
   canEdit,
   verified,
 }: {
+  history: boolean;
   initial: Screen;
   lang: Lang;
   closed: boolean;
@@ -212,6 +215,7 @@ export function Inbox({
       {result.rows.map((t) => (
         <ThreadEntry
           key={t.id + '-' + (t.version ?? 0)}
+          history={history}
           thread={t}
           lang={lang}
           verified={verified}
@@ -227,6 +231,7 @@ export function Inbox({
 }
 
 function ThreadEntry({
+  history,
   thread: t,
   lang,
   verified,
@@ -234,6 +239,7 @@ function ThreadEntry({
   busy,
   save,
 }: {
+  history: boolean;
   thread: Row;
   lang: Lang;
   verified: boolean;
@@ -269,6 +275,14 @@ function ThreadEntry({
           {l('Échéance', 'Deadline')} {date(t.dueAt)}
         </p>
       )}
+      {t.orderUnavailable && (
+        <p>
+          {l(
+            'Dernière commande en cours de lecture ou indisponible. Actualisez pour réessayer.',
+            'Latest order loading or unavailable. Refresh to retry.',
+          )}
+        </p>
+      )}
       {t.last && (
         <p>
           {l('Dernière commande Clover', 'Latest Clover order')} ·{' '}
@@ -278,6 +292,7 @@ function ThreadEntry({
           · {date(t.last.createdTime)} · {t.last.items.join(', ')}
         </p>
       )}
+      {history && t.cloverCustomerId && <OrderHistory id={t.id} lang={lang} />}
       {t.notes.length > 0 && (
         <ol className="notes">
           {t.notes.map((n, i) => (
@@ -362,5 +377,58 @@ function ThreadEntry({
         </details>
       )}
     </article>
+  );
+}
+
+function OrderHistory({ id, lang }: { id: string; lang: Lang }) {
+  const l = (fr: string, en: string) => (lang === 'fr' ? fr : en);
+  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [offset, setOffset] = useState<number | null>(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function load() {
+    setBusy(true);
+    setError('');
+    try {
+      const page = await request({ action: 'history', id, offset });
+      setOrders((previous) =>
+        Array.from(new Map([...previous, ...(page.orders as OrderSummary[])].map((o) => [o.id, o])).values()).sort(
+          (a, b) => b.createdTime - a.createdTime,
+        ),
+      );
+      setOffset(page.nextOffset);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Clover');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details>
+      <summary>{l('Historique des commandes Clover', 'Clover order history')}</summary>
+      {orders.length > 0 && (
+        <ul>
+          {orders.map((o) => (
+            <li key={o.id}>
+              {new Date(o.createdTime).toLocaleString(lang + '-CA')} · {o.id}
+              {o.totalCents !== null &&
+                ' · ' +
+                  new Intl.NumberFormat(lang + '-CA', { style: 'currency', currency: 'CAD' }).format(
+                    o.totalCents / 100,
+                  )}{' '}
+              {o.state}
+            </li>
+          ))}
+        </ul>
+      )}
+      {offset !== null ? (
+        <button disabled={busy} onClick={() => void load()}>
+          {offset === 0 ? l('Lire les commandes', 'Load orders') : l('Lire la page suivante', 'Read next page')}
+        </button>
+      ) : (
+        <p>{l('Fin des commandes accessibles.', 'End of available orders.')}</p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </details>
   );
 }
