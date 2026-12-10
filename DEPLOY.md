@@ -1,6 +1,6 @@
 # DEPLOY — CH4T by TAKATAK (`RGE4PFGC9SR7C`)
 
-État : brouillon au portail développeur, scaffold de code déposé dans ce dépôt le 2026-10-28. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
+Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Matt vérifie le résultat de la revue et la configuration existante avant tout changement au portail.
 
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
@@ -23,7 +23,7 @@
 
 ## 4. Soumission
 
-- [ ] Soumettre pour révision seulement quand la fiche, les plans et les tests ci-dessus sont verts.
+- [ ] Vérifier la décision sur la soumission existante. Toute nouvelle soumission exige une autorisation distincte.
 
 ## 5. Mise en ligne de l’app (Coolify) — ajouté 2026-10-28
 

@@ -3,13 +3,14 @@
 // exception is granted (Pierre). So this module has no sending code at all: it keeps internal threads (notes, status)
 // and human reply templates the staff copy into their own channel.
 //  - A thread is keyed by the customer's phone; it shows the Clover customer and their last order.
+import { updateThread } from './thread-store';
 import crypto from 'node:crypto';
 import { cloverGet, cloverGetAll, mpath } from '../clover/api';
 import { normalizePhone } from '../core/phone';
 import { getStore } from '../core/store';
 
 export interface Note { text: string; by: string; at: string }
-export interface Thread { id: string; phone: string; customerName: string | null; cloverCustomerId: string | null; status: 'open' | 'closed'; subject: string; notes: Note[]; createdAt: string; updatedAt: string }
+export interface Thread { version?: number; priority?: 'normal' | 'urgent'; tags?: string[]; assignee?: { id: string; name: string } | null; dueAt?: string | null; firstResponseAt?: string; resolvedAt?: string | null; id: string; phone: string; customerName: string | null; cloverCustomerId: string | null; status: 'open' | 'closed'; subject: string; notes: Note[]; createdAt: string; updatedAt: string }
 export interface Template { id: string; title: string; fr: string; en: string }
 export const THREADS = 'threads';
 export const TEMPLATES = 'templates';
@@ -58,14 +59,13 @@ export async function openThread(mid: string, input: { phone?: unknown; subject?
 }
 
 export async function addNote(mid: string, id: string, text: unknown, by: string, close = false): Promise<{ ok: boolean; error?: string }> {
-  const d = await getStore().get<Thread>(THREADS, id);
-  if (!d || d.merchantId !== mid) return { ok: false, error: 'Not found.' };
-  const body = String(text ?? '').trim().slice(0, 2000);
-  if (!body && !close) return { ok: false, error: 'Write a note.' };
-  const now = new Date().toISOString();
-  const t = { ...d.data, notes: body ? [...d.data.notes, { text: body, by: by.slice(0, 60), at: now }] : d.data.notes, status: close ? 'closed' as const : d.data.status, updatedAt: now };
-  await getStore().put(THREADS, id, mid, t, d.at);
-  return { ok: true };
+  return updateThread(mid, id, undefined, (t) => {
+    const body = String(text ?? '').trim().slice(0, 2000);
+    if (!body && !close) throw new Error('Write a note.');
+    const now = new Date().toISOString();
+    if (body) t.notes.push({ text: body, by: by.slice(0, 60), at: now });
+    if (close && t.status !== 'closed') { t.status = 'closed'; t.resolvedAt = now; }
+  });
 }
 
 export async function listThreads(mid: string, status?: 'open' | 'closed'): Promise<Thread[]> {

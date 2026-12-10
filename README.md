@@ -2,12 +2,12 @@
 
 **App ID Clover (production) :** `RGE4PFGC9SR7C`
 **Développeur :** TAKATAK (compte développeur Clover 9KJ25ATT15TTW)
-**État au portail :** brouillon (draft) — rien de soumis.
+**État au portail :** soumission reçue par Clover le 10 novembre 2026. La décision de revue et la disponibilité en production restent à vérifier.
 **Dépôt :** takatakca/CH4T
 
 ## Ce que fait l'app
 
-Messagerie et soutien client de la suite TAKATAK. À ce stade : SPEC SEULEMENT — soutien WhatsApp en spécification, aucune prise de contrôle WhatsApp, aucune API, aucun message client, réponses IA FERMÉES tant qu'une exception n'est pas accordée par Pierre. Côté Clover : le contexte client/commande dans la conversation.
+Messagerie et soutien client de la suite TAKATAK. L’application gère les dossiers internes du marchand. Les canaux de messagerie sortante restent en spécification. Une exception explicite de Pierre est requise pour les réponses IA. Côté Clover : le contexte client/commande dans la conversation.
 
 ## Paliers (doctrine de prix de Matt, 2026-10-28)
 
@@ -17,7 +17,7 @@ Chaque app a SES propres paliers. Base = le nécessaire essentiel · Premium = p
 - **Premium 100 $/mois** — + historique complet des commandes du client ; notifications d'état de commande (webhooks Orders) ; transfert ticket vers un humain avec contexte complet.
 - **VIP 150 $/mois** — full kit : branchement TR4CKER (lien de suivi en direct) et LOY4LTY/REW4RDS (soldes visibles) ; si l'exception est accordée : réponses IA avec garde-fous (jamais de prix/menu inventé — base GitHub seulement).
 
-Prix facturés via les plans d'abonnement du Clover App Market (à créer au portail — voir DEPLOY.md).
+Prix facturés via les plans d'abonnement du Clover App Market (trois paliers consignés au portail le 30 octobre 2026 — vérifier leur état avant tout changement).
 
 ## Permissions Clover visées
 

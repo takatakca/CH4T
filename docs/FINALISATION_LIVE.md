@@ -1,5 +1,20 @@
 # CH4T — finalisation LIVE — 2026-12-06
 
+## Vérification du 10 décembre 2026
+
+La PR nº 6 contient maintenant du code applicatif. Dans les sections du 6 décembre ci-dessous, les constats décrivent la version antérieure.
+
+- L’équipe peut parcourir les dossiers ouverts et fermés, chercher par sujet, nom ou téléphone et filtrer par priorité, étiquette, responsable et échéance. Elle peut conserver des vues communes, réouvrir un dossier, fixer une échéance et appliquer un suivi urgent à 24 heures. Ce délai s’applique uniquement lorsque l’utilisateur sélectionne ce suivi.
+- L’attribution demande un rôle confirmé pour l’auteur et une lecture réussie de l’employé auprès de Clover pour le marchand connecté. Deux éditions d’une même version donnent un succès et un conflit HTTP 409. Les anciens appels d’ajout de notes sont sérialisés.
+- Les rapports comptent les dossiers et échéances du marchand. Les durées moyennes utilisent les premières réponses explicitement consignées et les clôtures horodatées. Les anciennes notes ne constituent pas des preuves de réponse. L’absence d’échantillon s’affiche par un tiret.
+- Vérification locale avec installation npm verrouillée, TypeScript, 75 tests dont une intégration PostgreSQL 16.16, build Next.js 16.4.6 et Chromium. Recette sur le serveur compilé avec base temporaire et Clover simulé, 17 dossiers, recherche, attribution, note, suivi urgent et vue enregistrée. Largeurs vérifiées : 390 et 1280 pixels. Les quatre routes légales FR/EN renvoient HTTP 200 dans cette recette. Pierre et Matt doivent valider les textes et le traitement des demandes avant publication.
+- Le correctif Next.js 16.4.6 remplace la version 16.4.2 signalée au build. Les démarrages par npm et Docker exigent DATABASE_URL. Le contrôle local renvoie HTTP 200, ok=true, storageMode=postgres, missing=[] avec la configuration de recette.
+- Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Son approbation, les permissions réelles et la fiche actuellement affichée au portail restent à vérifier. Les brouillons commerciaux et le script vidéo ne constituent pas une preuve des canaux annoncés.
+- Contrôle du domaine public : la passerelle a renvoyé HTTP 503 sans réponse JSON de CH4T. L’origine exacte du problème reste inconnue. La fusion, Coolify, le domaine, les secrets, le raccordement PostgreSQL et les observations OAuth/webhooks en production relèvent encore de l’exploitation. L’intégration TR4CKER et des soldes fidélité requiert un contrat fournisseur vérifié. Les notifications externes et les réponses IA restent soumises aux décisions déjà consignées.
+- L’interface commune des neuf applications n’a pas été modifiée. La prise en charge de l’espagnol et les éléments communs de navigation nécessitent une intervention coordonnée sur ce kit. Aucun montant de promotion CH4T n’a été identifié.
+
+## Historique du 6 décembre
+
 État : BLOQUÉ pour production, non certifié. Base main 6e240e54a08c14cfab0a8b65c92df1aa5630b5a5 (PR #5 fusionnée). Aucun achat, envoi externe, activation IA, sandbox ou déploiement effectué.
 
 ## Preuves de cette session
