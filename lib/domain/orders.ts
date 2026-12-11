@@ -1,3 +1,4 @@
+import { orderActivity } from './order-activity';
 import { cloverGet, mpath } from '../clover/api';
 
 export interface OrderSummary {
@@ -5,6 +6,7 @@ export interface OrderSummary {
   createdTime: number;
   totalCents: number | null;
   state: string | null;
+  lastActivityAt?: string;
 }
 interface CloverOrder {
   id?: string;
@@ -35,6 +37,8 @@ export async function customerHistoryPage(mid: string, customerId: string, offse
         state: o.state ?? null,
       });
     }
+  const activity = await orderActivity(mid,orders.map(o=>o.id));
+  for (const order of orders) order.lastActivityAt = activity.get(order.id);
   return { orders, nextOffset: page.length === PAGE_SIZE ? offset + PAGE_SIZE : null };
 }
 

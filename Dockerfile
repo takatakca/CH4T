@@ -17,8 +17,8 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/docs ./docs
-COPY --from=build /app/scripts/require-postgres.cjs ./scripts/require-postgres.cjs
+COPY --from=build /app/scripts/require-postgres.cjs /app/scripts/check-health.mjs ./scripts/
 USER node
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["node", "./scripts/check-health.mjs", "--container"]
 CMD ["node", "--require", "./scripts/require-postgres.cjs", "server.js"]

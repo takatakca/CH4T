@@ -14,7 +14,7 @@ Messagerie et soutien client de la suite TAKATAK. L’application gère les doss
 Chaque app a SES propres paliers. Base = le nécessaire essentiel · Premium = plus d'avantages · VIP = le full kit, tout ce que Clover offre pour la catégorie.
 
 - **Base 50 $/mois** — fil de soutien par client reconnu par téléphone ; dernière commande du client visible dans la conversation ; réponses modèles humaines (aucune automatisation IA sans exception accordée).
-- **Premium 100 $/mois** — + historique complet des commandes du client ; notifications d'état de commande (webhooks Orders) ; transfert ticket vers un humain avec contexte complet.
+- **Premium 100 $/mois** — + historique complet des commandes du client ; état des commandes et activité reçue par webhook dans le dossier interne ; transfert ticket vers un humain avec contexte complet.
 - **VIP 150 $/mois** — full kit : branchement TR4CKER (lien de suivi en direct) et LOY4LTY/REW4RDS (soldes visibles) ; si l'exception est accordée : réponses IA avec garde-fous (jamais de prix/menu inventé — base GitHub seulement).
 
 Prix facturés via les plans d'abonnement du Clover App Market (trois paliers consignés au portail le 30 octobre 2026 — vérifier leur état avant tout changement).
@@ -25,8 +25,8 @@ Customers R · Orders R · Merchant R
 
 ## Structure
 
-- `docs/listing/` — fiche marketplace (description FR/EN) et textes légaux, depuis le package de soumission local (`~/workspace/clover-apps/`)
-- `app/api/clover/` — points d'entrée webhook + OAuth (scaffold, même patron que Food Hub)
+- `docs/listing/` — dossier de revue et texte commercial FR/EN. Les textes légaux proposés sont dans `docs/legal/`
+- `app/api/clover/` — points d’entrée webhook et OAuth Clover
 - `lib/clover/config.ts` — configuration par variables d'environnement (aucun secret dans le code)
 - `config/app.config.json` — identité de l'app et paliers
 - `DEPLOY.md` — ce qui reste à faire, étape par étape, pour la vague portail

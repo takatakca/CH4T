@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { describe, it, expect } from 'vitest';
 import { getStore } from '@/lib/core/store';
 import { filters, inboxPage, serviceReport } from '@/lib/domain/inbox';
+import { recordOrderActivity, orderActivity } from '@/lib/domain/order-activity';
 import { triage } from '@/lib/domain/triage';
 import { addNote, type Thread } from '@/lib/domain/support';
 
@@ -26,6 +27,15 @@ describe.skipIf(!process.env.CH4T_TEST_DATABASE_URL)('PostgreSQL support inbox',
       updatedAt: at,
     };
     try {
+      await store.put('_merchants', mid, mid, { merchantId: mid, status: 'active', billing: { plan: 'Premium' } });
+      const times = [3, 1, 2, 3].map((seconds) => Date.parse(at) + 1000 * seconds);
+      await Promise.all(
+        times.map((ts) =>
+          recordOrderActivity({ merchantId: mid, objectId: 'order', prefix: 'O', type: 'UPDATE', ts }),
+        ),
+      );
+      expect((await orderActivity(mid, ['order'])).get('order')).toBe(new Date(Math.max(...times)).toISOString());
+      expect((await orderActivity(other, ['order'])).size).toBe(0);
       for (let i = 0; i < 32; i++) {
         const id = crypto.randomUUID();
         await store.put('threads', id, mid, { ...t, id }, at);

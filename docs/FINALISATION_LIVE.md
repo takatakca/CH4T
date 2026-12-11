@@ -1,5 +1,14 @@
 # CH4T — finalisation LIVE — 2026-12-06
 
+## Vérification du 11 décembre 2026
+
+- **Domaine.** À 0 h 54 (Montréal), les résolveurs Google et Cloudflare ont renvoyé NXDOMAIN pour les trois types A, AAAA et CNAME de `ch4t.on2go.ca`. La passerelle HTTPS a répondu 503 sans JSON CH4T. Les onglets Coolify accessibles affichaient la connexion. L’inventaire actuel des applications du contrôleur reste inconnu.
+- **Clover.** Le reçu du 10 novembre confirme la soumission. Aucune décision de revue n’est apparue dans la recherche ciblée du 11 décembre. Le [dossier de revue FR/EN](listing/PACKAGE.md) décrit les fonctions vérifiables, les permissions, les paliers consignés, le parcours d’un marchand autorisé et une démonstration bilingue. Matt et Pierre valident les textes avant publication.
+- **Commandes.** Les webhooks de création et de mise à jour alimentent la dernière activité de commande dans l’historique interne Premium/VIP. CH4T conserve une seule date par commande et marchand. L’état affiché provient de la commande relue dans Clover. Un événement générique ne prouve pas un changement d’état, et des événements retardés ne peuvent pas faire reculer la date. Le marchand peut actualiser l’historique du dossier.
+- **Déploiement.** La sonde du conteneur vérifie l’identité de l’application et PostgreSQL. Elle autorise uniquement l’absence du code webhook lors du raccordement initial à Clover. Le contrôle public de réception exige la configuration Clover complète et, avec `--commit`, le SHA attendu. Il reste à observer séparément l’authentification et le webhook réels. Les préalables et les commandes figurent dans [DEPLOY.md](../DEPLOY.md).
+- **Recette locale.** TypeScript, 89 tests sur 89 avec PostgreSQL 16.16 et build Next.js 16.4.6 réussis. Chromium 390/1280 a vérifié le retour OAuth simulé, la réception d’un webhook de commande sur le serveur compilé et la lecture de la date après actualisation du dossier. Le contrôle de santé local a confirmé le SHA de recette.
+- **Restes.** La fusion de la PR et l’exploitation de Coolify/DNS sont réservées à Matt. Les données et permissions réelles de Clover, la décision de revue, la validation des textes, les contrats métier de suivi TR4CKER et de soldes LOY4LTY/REW4RDS, les décisions sur les canaux sortants et l’IA ainsi que le kit de navigation trilingue restent ouverts. Les preuves de la CI sur chaque révision sont dans la PR nº 6.
+
 ## Vérification du 10 décembre 2026
 
 La PR nº 6 contient maintenant du code applicatif. Dans les sections du 6 décembre ci-dessous, les constats décrivent la version antérieure.

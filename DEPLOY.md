@@ -5,11 +5,11 @@ Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Matt vérifi
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
 - [ ] Ouvrir l'app `RGE4PFGC9SR7C` → vérifier nom, pays (Canada), type d'app.
-- [ ] **Permissions** à demander : Customers R · Orders R · Merchant R (justifications dans `docs/listing/` quand un package existe).
+- [ ] **Permissions** : vérifier Customers Read, Orders Read, Merchant Read et Employees Read. Les justifications sont dans [le dossier de revue](docs/listing/PACKAGE.md).
 - [ ] **OAuth** : régler l'URL de redirection à `{APP_BASE_URL}/api/clover/connect/callback`.
 - [ ] **Webhooks** : régler l'URL à `{APP_BASE_URL}/api/clover/webhooks`, abonner les événements : O, C, A ; coller le `verificationCode` reçu au premier POST ; noter le code d'auth du webhook → variable `CLOVER_WEBHOOK_AUTH` (coffre/serveur, jamais ici).
-- [ ] **Facturation App Market** : créer les 3 plans d'abonnement — **Base 50 $/mois · Premium 100 $/mois · VIP 150 $/mois** (CAD) et y associer les fonctionnalités du README.
-- [ ] **Fiche marketplace** : téléverser description FR/EN + légaux depuis `docs/listing/` ; icône, couverture et captures (voir la liste de contrôle du package ; couvertures premium dans `~/workspace/clover-apps/assets-premium/` quand elles existent) ; vidéo de démo à tourner depuis le prototype.
+- [ ] **Facturation App Market** : vérifier les trois paliers existants consignés le 30 octobre 2026 — **Base 50 $/mois · Premium 100 $/mois · VIP 150 $/mois** (CAD) et comparer la fiche courante au périmètre du dossier de revue.
+- [ ] **Fiche marketplace** : comparer le brouillon FR/EN de `docs/listing/PACKAGE.md`, les légaux de `docs/legal/` et les visuels déjà consignés à la fiche actuelle. Matt valide toute modification au portail.
 
 ## 2. Variables d'environnement (serveur de l'app — noms seulement)
 
@@ -17,8 +17,8 @@ Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Matt vérifi
 
 ## 3. Test
 
-- [ ] Installer l'app sur le marchand de test et compléter le flux OAuth (connect/start → callback).
-- [ ] Déclencher un événement de chaque type abonné et vérifier la réception au webhook (200, en-tête X-Clover-Auth validé).
+- [ ] Vérifier l’ouverture de CH4T depuis un marchand de revue déjà autorisé et le retour OAuth sur le domaine prévu.
+- [ ] Observer les événements Clover autorisés qui arrivent naturellement. Rattacher chaque observation au bon marchand et à la version déployée, avec statut HTTP et preuve de traitement applicatif.
 - [ ] Suivre les instructions de test du package (`docs/listing/PACKAGE.md`) pour la revue Clover.
 
 ## 4. Soumission
@@ -28,14 +28,12 @@ Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Matt vérifi
 ## 5. Mise en ligne de l’app (Coolify) — ajouté 2026-10-28
 
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
-Adresse proposée : `https://ch4t.on2go.ca` (à créer dans le DNS ; toute autre adresse https fonctionne).
+Domaine public prévu : `https://ch4t.on2go.ca`. Matt vérifie dans Coolify le routage et la ressource cible avant toute modification DNS.
 
 ### 5.1 Coolify (propriétaire)
 
-1. Coolify → **New resource → Public/Private repository** → `takatakca/CH4T` → branche `main`
-   (après fusion de la PR) → **Build pack : Dockerfile** → port **3000** → domaine `https://ch4t.on2go.ca`.
-2. Base de données : Coolify → **New resource → PostgreSQL 16** (une par app, ou une base partagée avec un utilisateur
-   par app) → copier l'URL interne dans `DATABASE_URL`. Les tables se créent seules au premier appel.
+1. Rechercher d’abord dans Coolify la ressource associée à `takatakca/CH4T` et le domaine `ch4t.on2go.ca`. Après fusion de la PR par Matt, déployer la révision voulue de `main` avec le Dockerfile sur le port 3000. Si aucune ressource n’existe, Matt choisit la cible d’hébergement avant sa création.
+2. Identifier la base PostgreSQL 16 dédiée à CH4T, ou la base et le rôle isolés au sein d’une instance existante. Matt configure son adresse interne dans `DATABASE_URL`. Confirmer les sauvegardes avant le raccordement. Les tables sont initialisées au premier accès.
 3. Variables d'environnement (Runtime) — **noms seulement ici, valeurs dans Coolify** :
 
 | Variable | Valeur |
@@ -53,7 +51,8 @@ Adresse proposée : `https://ch4t.on2go.ca` (à créer dans le DNS ; toute autre
 | `NEVER_WRITE_MERCHANTS` | `RNVTBYMCKXEJ1` (On2GO.ca dormant — lecture seule) |
 | `FOODHUB_URL` / `FOODHUB_SUITE_SECRET` | facultatif — lien Suite TAKATAK (voir 5.3) |
 
-4. Deploy. Vérifier `https://ch4t.on2go.ca/api/health` → `"ok": true`, `"storageMode": "postgres"`, `"missing": []`.
+4. Exposer le SHA Git complet de la livraison dans `SOURCE_COMMIT` au démarrage. La sonde Docker vérifie l’identité de CH4T et la réponse de PostgreSQL. Pendant l’amorçage, elle accepte que `CLOVER_WEBHOOK_AUTH` soit la seule configuration manquante, pour que Clover puisse joindre l’URL de vérification (§ 5.2).
+   Après la configuration Clover, définir `EXPECTED_SHA` au SHA Git approuvé et lancer depuis le dépôt `node scripts/check-health.mjs --live --commit "$EXPECTED_SHA"`. La commande exige HTTP 200 sur le domaine public, les identifiants de CH4T, `ok=true`, `storage=ok`, `storageMode=postgres`, `missing=[]` et le SHA attendu. Vérifier ensuite les flux réels selon le § 5.4.
 5. Tâche planifiée Coolify (toutes les 5 min) : `curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" https://ch4t.on2go.ca/api/cron`.
 
 ### 5.2 Developer Dashboard Clover (app `RGE4PFGC9SR7C`)
@@ -74,10 +73,9 @@ Food Hub (Coolify) : `FOODHUB_SUITE_CH4T_URL=https://ch4t.on2go.ca/api/suite/eve
 `FOODHUB_SUITE_CH4T_SECRET=<openssl rand -hex 32>` ; ici : `FOODHUB_URL=https://foodhub.on2go.ca` et
 `FOODHUB_SUITE_SECRET=<la même valeur>`. Contrat : `takatakca/foodhubca` → `docs/TAKATAK_SUITE.md`.
 
-### 5.4 Test sur le marchand de test
+### 5.4 Vérification Clover sur le domaine déployé
 
-Installer l'app sur le marchand de test → l'ouvrir depuis le tableau de bord Clover → on arrive sur
-`https://ch4t.on2go.ca/app` connecté. Déclencher une commande / un paiement → vérifier dans les journaux que le webhook passe (200).
+Ouvrir CH4T dans une session marchande autorisée et consigner la révision servie et le retour OAuth. Utiliser une commande déjà présente pour la lecture du contexte. Pour les webhooks, observer un événement réel autorisé puis sa réception et son résultat applicatif. Un achat, une commande artificielle ou un paiement ne font pas partie de cette vérification.
 
 ### 5.5 Ce qui reste (code)
 

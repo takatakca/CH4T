@@ -31,3 +31,21 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Verify production image with PostgreSQL
+        env:
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          docker build --tag ch4t-ci .
+          container=$(docker run -d --network host --health-interval=2s --health-start-period=2s \
+            -e PORT=3106 -e SOURCE_COMMIT -e DATABASE_URL="$CH4T_TEST_DATABASE_URL" \
+            -e APP_BASE_URL=http://127.0.0.1:3106 -e CLOVER_API_BASE=http://127.0.0.1:9 \
+            -e CLOVER_CLIENT_SECRET=local-ci-only -e CLOVER_WEBHOOK_AUTH=local-ci-only ch4t-ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          for attempt in {1..30}; do
+            state=$(docker inspect --format '{{.State.Health.Status}}' "$container")
+            if [ "$state" = healthy ]; then break; fi
+            if [ "$state" = unhealthy ]; then exit 1; fi
+            sleep 2
+          done
+          test "$state" = healthy
+          docker exec "$container" node scripts/check-health.mjs --commit "$SOURCE_COMMIT"

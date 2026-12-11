@@ -386,15 +386,17 @@ function OrderHistory({ id, lang }: { id: string; lang: Lang }) {
   const [offset, setOffset] = useState<number | null>(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function load() {
+  async function load(reload = false) {
     setBusy(true);
     setError('');
     try {
-      const page = await request({ action: 'history', id, offset });
+      const page = await request({ action: 'history', id, offset: reload ? 0 : offset });
       setOrders((previous) =>
-        Array.from(new Map([...previous, ...(page.orders as OrderSummary[])].map((o) => [o.id, o])).values()).sort(
-          (a, b) => b.createdTime - a.createdTime,
-        ),
+        Array.from(
+          new Map(
+            [...(reload ? [] : previous), ...(page.orders as OrderSummary[])].map((o) => [o.id, o]),
+          ).values(),
+        ).sort((a, b) => b.createdTime - a.createdTime),
       );
       setOffset(page.nextOffset);
     } catch (e) {
@@ -417,6 +419,13 @@ function OrderHistory({ id, lang }: { id: string; lang: Lang }) {
                     o.totalCents / 100,
                   )}{' '}
               {o.state}
+              {o.lastActivityAt && (
+                <small>
+                  {' '}
+                  · {l('Dernière activité Clover', 'Latest Clover activity')}{' '}
+                  {new Date(o.lastActivityAt).toLocaleString(lang + '-CA')}
+                </small>
+              )}
             </li>
           ))}
         </ul>
@@ -427,6 +436,11 @@ function OrderHistory({ id, lang }: { id: string; lang: Lang }) {
         </button>
       ) : (
         <p>{l('Fin des commandes accessibles.', 'End of available orders.')}</p>
+      )}
+      {offset !== 0 && (
+        <button type="button" disabled={busy} onClick={() => void load(true)}>
+          {l('Actualiser l’historique', 'Refresh history')}
+        </button>
       )}
       {error && <p role="alert">{error}</p>}
     </details>
