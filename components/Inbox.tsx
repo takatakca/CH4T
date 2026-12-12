@@ -9,6 +9,16 @@ type Screen = Awaited<ReturnType<typeof inboxScreen>>;
 type Row = Screen['rows'][number];
 type Lang = 'fr' | 'en';
 type Payload = Record<string, unknown>;
+type CaseDraft = { note?: string; conflictVersion?: number; savedVersion?: number; error?: string };
+
+class InboxRequestError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 async function request(payload: Payload) {
   const response = await fetch('/api/support/inbox', {
@@ -17,20 +27,22 @@ async function request(payload: Payload) {
     body: JSON.stringify(payload),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+  if (!response.ok) throw new InboxRequestError(response.status, data.error || 'HTTP ' + response.status);
   return data;
 }
 
 export function Inbox({
-  history,
+  canLookup,
+  premium,
   initial,
   lang,
   closed,
   canEdit,
   verified,
 }: {
-  history: boolean;
+  premium: boolean;
   initial: Screen;
+  canLookup: boolean;
   lang: Lang;
   closed: boolean;
   canEdit: boolean;
@@ -52,6 +64,7 @@ export function Inbox({
   const [message, setMessage] = useState('');
   const [viewName, setViewName] = useState('');
   const [selected, setSelected] = useState('');
+  const [caseDrafts, setCaseDrafts] = useState<Record<string, CaseDraft>>({});
   async function run(filters: Filters, page: number, mutation?: Payload) {
     setBusy(true);
     setMessage('');
@@ -68,6 +81,40 @@ export function Inbox({
     } finally {
       setBusy(false);
     }
+  }
+  function updateDraft(id: string, patch: CaseDraft) {
+    setCaseDrafts((previous) => ({ ...previous, [id]: { ...previous[id], ...patch } }));
+  }
+  async function saveThread(t: Row, fields: Payload) {
+    setBusy(true);
+    setMessage('');
+    const version = t.version ?? 0;
+    try {
+      await request({ action: 'edit', id: t.id, version, ...fields });
+    } catch (error) {
+      if (error instanceof InboxRequestError && error.status === 409) {
+        updateDraft(t.id, { conflictVersion: version, error: undefined });
+      } else {
+        const [fr, en] = error instanceof InboxRequestError ? error.message.split(' / ') : [];
+        const feedback =
+          fr && en
+            ? l(fr, en)
+            : l(
+                'La modification n’a pas pu être confirmée. Actualisez le dossier et vérifiez vos champs.',
+                'The edit could not be confirmed. Refresh the case and review your entries.',
+              );
+        updateDraft(t.id, { conflictVersion: undefined, error: feedback });
+      }
+      setBusy(false);
+      return;
+    }
+    setCaseDrafts((previous) => {
+      const next = { ...previous };
+      delete next[t.id];
+      return next;
+    });
+    if (await run(active, result.page)) setMessage(l('Enregistré.', 'Saved.'));
+    else updateDraft(t.id, { savedVersion: version });
   }
   function field(key: 'text' | 'tag' | 'assignee', label: string) {
     return (
@@ -99,7 +146,8 @@ export function Inbox({
         </p>
         <p>
           {l('Délai moyen de première réponse consignée', 'Average time to first recorded reply')}{' '}
-          {duration(r.response)} · {l('Résolution moyenne', 'Average resolution time')} {duration(r.resolution)}
+          {duration(r.response)} · {l('Résolution moyenne', 'Average resolution time')}{' '}
+          {duration(r.resolution)}
         </p>
       </div>
       <fieldset disabled={busy}>
@@ -113,7 +161,10 @@ export function Inbox({
           }}
         >
           <div className="row">
-            {field('text', l('Sujet, nom ou téléphone', 'Subject, name or phone'))}
+            {field(
+              'text',
+              canLookup ? l('Sujet, nom ou téléphone', 'Subject, name or phone') : l('Sujet', 'Subject'),
+            )}
             {field('tag', l('Étiquette', 'Tag'))}
             {field('assignee', l('Responsable', 'Assignee'))}
             <label>
@@ -128,7 +179,10 @@ export function Inbox({
             </label>
             <label>
               {l('Priorité', 'Priority')}
-              <select value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value })}>
+              <select
+                value={draft.priority}
+                onChange={(e) => setDraft({ ...draft, priority: e.target.value })}
+              >
                 <option value="">{l('Toutes', 'All')}</option>
                 <option value="normal">{l('Normale', 'Normal')}</option>
                 <option value="urgent">{l('Urgente', 'Urgent')}</option>
@@ -176,7 +230,8 @@ export function Inbox({
               <button
                 disabled={!viewName.trim()}
                 onClick={async () => {
-                  if (await run(draft, 1, { action: 'saveView', name: viewName, filters: draft })) setViewName('');
+                  if (await run(draft, 1, { action: 'saveView', name: viewName, filters: draft }))
+                    setViewName('');
                 }}
               >
                 {l('Enregistrer ces filtres', 'Save these filters')}
@@ -184,7 +239,8 @@ export function Inbox({
               {selected && (
                 <button
                   onClick={async () => {
-                    if (await run(active, result.page, { action: 'removeView', id: selected })) setSelected('');
+                    if (await run(active, result.page, { action: 'removeView', id: selected }))
+                      setSelected('');
                   }}
                 >
                   {l('Retirer cette vue', 'Remove this view')}
@@ -200,7 +256,8 @@ export function Inbox({
           {l('Précédente', 'Previous')}
         </button>
         <span>
-          {result.total} {l('dossiers', 'cases')} · {result.page} / {Math.max(1, Math.ceil(result.total / 15))}
+          {result.total} {l('dossiers', 'cases')} · {result.page} /{' '}
+          {Math.max(1, Math.ceil(result.total / 15))}
         </span>
         <button
           disabled={busy || result.page * 15 >= result.total}
@@ -215,15 +272,17 @@ export function Inbox({
       {result.rows.map((t) => (
         <ThreadEntry
           key={t.id + '-' + (t.version ?? 0)}
-          history={history}
+          history={premium && canLookup}
+          canHandoff={premium && verified && t.status === 'open'}
           thread={t}
           lang={lang}
           verified={verified}
           editable={canEdit}
           busy={busy}
-          save={(fields) =>
-            run(active, result.page, { action: 'edit', id: t.id, version: t.version ?? 0, ...fields })
-          }
+          draft={caseDrafts[t.id]}
+          changeNote={(note) => updateDraft(t.id, { note })}
+          refresh={() => void run(active, result.page)}
+          save={(fields) => saveThread(t, fields)}
         />
       ))}
     </section>
@@ -232,25 +291,38 @@ export function Inbox({
 
 function ThreadEntry({
   history,
+  canHandoff,
   thread: t,
   lang,
   verified,
   editable,
   busy,
+  draft,
+  changeNote,
+  refresh,
   save,
 }: {
   history: boolean;
+  canHandoff: boolean;
   thread: Row;
   lang: Lang;
   verified: boolean;
   editable: boolean;
   busy: boolean;
-  save: (fields: Payload) => Promise<boolean>;
+  draft?: CaseDraft;
+  changeNote: (note: string) => void;
+  refresh: () => void;
+  save: (fields: Payload) => Promise<void>;
 }) {
   const l = (fr: string, en: string) => (lang === 'fr' ? fr : en);
   const date = (s: string | number) => new Date(s).toLocaleString(lang + '-CA');
+  const version = t.version ?? 0;
+  const stale = draft?.conflictVersion === version;
+  const saved = draft?.savedVersion === version;
+  const review = draft?.conflictVersion !== undefined && !stale;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy || stale || saved) return;
     const form = new FormData(e.currentTarget);
     const data: Payload = Object.fromEntries(form);
     data.responseRecorded = form.has('responseRecorded');
@@ -258,6 +330,9 @@ function ThreadEntry({
     else if (form.has('clearDue')) data.dueAt = '';
     delete data.deadline;
     delete data.clearDue;
+    if (data.status === t.status) delete data.status;
+    if (data.priority === (t.priority ?? 'normal')) delete data.priority;
+    if (data.tags === (t.tags?.join(', ') ?? '')) delete data.tags;
     if (data.employeeId === (t.assignee?.id ?? '')) delete data.employeeId;
     await save(data);
   }
@@ -265,8 +340,8 @@ function ThreadEntry({
     <article className="card">
       <h3>{t.subject}</h3>
       <p>
-        {t.customerName ?? t.phone.replace(/^(\+1)(\d{3})(\d{3})(\d{4})$/, '$1 $2 •••-$4')} · {date(t.createdAt)} ·{' '}
-        {t.assignee?.name ?? l('Sans responsable', 'Unassigned')} ·{' '}
+        {t.customerName ?? t.phone.replace(/^(\+1)(\d{3})(\d{3})(\d{4})$/, '$1 $2 •••-$4')} ·{' '}
+        {date(t.createdAt)} · {t.assignee?.name ?? l('Sans responsable', 'Unassigned')} ·{' '}
         {t.priority === 'urgent' ? l('Urgente', 'Urgent') : l('Normale', 'Normal')}
       </p>
       {t.tags?.length ? <p>{t.tags.join(' · ')}</p> : null}
@@ -298,19 +373,60 @@ function ThreadEntry({
           {t.notes.map((n, i) => (
             <li key={i}>
               <strong>{n.by}</strong> · {date(n.at)}
+              {n.handoff && (
+                <p>
+                  {l('Transfert interne', 'Internal handoff')} ·{' '}
+                  {n.handoff.previous ?? l('Sans responsable', 'Unassigned')} → {n.handoff.recipient}
+                </p>
+              )}
               <p>{n.text}</p>
             </li>
           ))}
         </ol>
       )}
       {editable && (
-        <details>
+        <details open={stale || saved || review || !!draft?.error || undefined}>
           <summary>{l('Modifier le dossier', 'Edit case')}</summary>
+          {stale && (
+            <p role="alert">
+              {l(
+                'Ce dossier a été modifié. Actualisez-le pour voir les changements. Votre note reste dans le formulaire.',
+                'This case has changed. Refresh it to see the changes. Your note will stay in the form.',
+              )}
+            </p>
+          )}
+          {saved && (
+            <p role="alert">
+              {l(
+                'Modifications enregistrées. Actualisez pour afficher le dossier à jour.',
+                'Changes saved. Refresh to load the updated case.',
+              )}
+            </p>
+          )}
+          {review && (
+            <p role="status">
+              {l(
+                'Dossier actualisé. Vérifiez les champs et votre note avant d’enregistrer.',
+                'Case refreshed. Review the fields and your note before saving.',
+              )}
+            </p>
+          )}
+          {draft?.error && <p role="alert">{draft.error}</p>}
+          {(stale || saved) && (
+            <button type="button" disabled={busy} onClick={refresh}>
+              {l('Actualiser le dossier', 'Refresh case')}
+            </button>
+          )}
           <form onSubmit={submit}>
             <fieldset disabled={busy}>
               <label>
                 {l('Note interne', 'Internal note')}
-                <textarea name="note" maxLength={2000} />
+                <textarea
+                  name="note"
+                  maxLength={2000}
+                  value={draft?.note ?? ''}
+                  onChange={(e) => changeNote(e.target.value)}
+                />
               </label>
               <label>
                 {l('État', 'Status')}
@@ -350,6 +466,11 @@ function ThreadEntry({
                 {l('Action d’équipe', 'Team workflow')}
                 <select name="workflow">
                   <option value="none">—</option>
+                  {canHandoff && (
+                    <option value="handoff">
+                      {l('Transférer avec note et nouvel employé', 'Hand off with a note and a new assignee')}
+                    </option>
+                  )}
                   <option value="follow-up">
                     {l(
                       'Suivi urgent dans 24 h (étiquette « suivi »)',
@@ -371,7 +492,7 @@ function ThreadEntry({
                   )}
                 </label>
               )}
-              <button>{l('Enregistrer', 'Save')}</button>
+              <button disabled={stale || saved}>{l('Enregistrer', 'Save')}</button>
             </fieldset>
           </form>
         </details>
@@ -432,7 +553,9 @@ function OrderHistory({ id, lang }: { id: string; lang: Lang }) {
       )}
       {offset !== null ? (
         <button disabled={busy} onClick={() => void load()}>
-          {offset === 0 ? l('Lire les commandes', 'Load orders') : l('Lire la page suivante', 'Read next page')}
+          {offset === 0
+            ? l('Lire les commandes', 'Load orders')
+            : l('Lire la page suivante', 'Read next page')}
         </button>
       ) : (
         <p>{l('Fin des commandes accessibles.', 'End of available orders.')}</p>

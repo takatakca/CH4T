@@ -1,6 +1,6 @@
 import { getStore } from '../core/store';
 import { supportDatabase } from './thread-store';
-import type { Thread } from './support';
+import { lastOrder, threadForViewer, type Thread } from './support';
 
 export type Filters = {
   status: 'open' | 'closed';
@@ -10,6 +10,12 @@ export type Filters = {
   overdue: boolean;
   assignee: string;
 };
+export type InboxView = { name: string; filters: Filters; subjectOnly?: boolean };
+
+// A saved free-text search can itself contain a customer's name or number.
+export function visibleView(view: InboxView, canLookup: boolean) {
+  return canLookup || view.subjectOnly === true || view.filters?.text === '';
+}
 export function filters(raw: Partial<Record<keyof Filters, unknown>> = {}): Filters {
   const term = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 100).toLowerCase() : '');
   return {
@@ -22,8 +28,12 @@ export function filters(raw: Partial<Record<keyof Filters, unknown>> = {}): Filt
   };
 }
 export const PAGE_SIZE = 15;
-export async function inboxPage(mid: string, f: Filters, index = 1, now = new Date()) {
+export async function inboxPage(mid: string, f: Filters, index = 1, now = new Date(), canLookup = true) {
   const page = Number.isSafeInteger(index) && index > 0 ? Math.min(index, 100000000) : 1;
+  // Stored phones use E.164. Keep the literal query for names and subjects, even
+  // when it looks like a number, and only strip separators from a phone-only term.
+  const compact = f.text.replace(/[\s().-]/g, '');
+  const phoneFragment = compact !== f.text && /^\+?\d+$/.test(compact) ? compact : null;
   const store = getStore();
   if (store.mode === 'memory') {
     const all = await store.list<Thread>('threads', { merchantId: mid, limit: Number.MAX_SAFE_INTEGER });
@@ -32,7 +42,11 @@ export async function inboxPage(mid: string, f: Filters, index = 1, now = new Da
       .filter(
         (t) =>
           t.status === f.status &&
-          (!f.text || [t.subject, t.phone, t.customerName].some((x) => x?.toLowerCase().includes(f.text))) &&
+          (!f.text ||
+            t.subject.toLowerCase().includes(f.text) ||
+            (canLookup &&
+              (t.customerName?.toLowerCase().includes(f.text) ||
+                t.phone.includes(phoneFragment ?? f.text)))) &&
           (!f.tag || t.tags?.includes(f.tag)) &&
           (!f.priority || (t.priority ?? 'normal') === f.priority) &&
           (!f.assignee || t.assignee?.name.toLowerCase().includes(f.assignee)) &&
@@ -40,13 +54,17 @@ export async function inboxPage(mid: string, f: Filters, index = 1, now = new Da
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     const current = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
-    return { rows: rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE), total: rows.length, page: current };
+    return {
+      rows: rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE),
+      total: rows.length,
+      page: current,
+    };
   }
   const db = await supportDatabase();
   const query = `WITH matched AS MATERIALIZED (
       SELECT id, at FROM app_docs WHERE collection='threads' AND merchant_id=$1
       AND data->>'status'=$2 AND ($3='' OR strpos(lower(data->>'subject'), $3)>0 OR
-        strpos(lower(data->>'customerName'), $3)>0 OR strpos(data->>'phone',$3)>0)
+        ($12::boolean AND (strpos(lower(data->>'customerName'), $3)>0 OR strpos(data->>'phone',coalesce($11,$3))>0)))
       AND ($4='' OR data->'tags' ? $4) AND ($5='' OR coalesce(data->>'priority','normal')=$5)
       AND ($6='' OR strpos(lower(data->'assignee'->>'name'),$6)>0)
       AND (NOT $7::boolean OR (data->>'status'='open' AND data->>'dueAt' <= $8))),
@@ -68,6 +86,8 @@ export async function inboxPage(mid: string, f: Filters, index = 1, now = new Da
     now.toISOString(),
     page,
     PAGE_SIZE,
+    phoneFragment,
+    canLookup,
   ]);
   return {
     total: Number(rows[0].total),
@@ -99,7 +119,8 @@ export async function serviceReport(mid: string, now = new Date()) {
   const closed = rows.filter((t) => t.status === 'closed');
   const avg = (values: number[]) =>
     values.length ? Math.round(values.reduce((n, v) => n + v, 0) / values.length / 60000) : null;
-  const minutes = (t: Thread, end?: string | null) => (end ? [Date.parse(end) - Date.parse(t.createdAt)] : []);
+  const minutes = (t: Thread, end?: string | null) =>
+    end ? [Date.parse(end) - Date.parse(t.createdAt)] : [];
   return {
     open: rows.length - closed.length,
     closed: closed.length,
@@ -116,35 +137,41 @@ export interface Report {
   resolution: number | null;
 }
 
-export async function inboxScreen(mid: string, f: Filters, page: number) {
+export async function inboxScreen(mid: string, f: Filters, page: number, canLookup: boolean) {
   const [result, report, views] = await Promise.all([
-    inboxPage(mid, f, page),
+    inboxPage(mid, f, page, new Date(), canLookup),
     serviceReport(mid),
-    getStore().list<{ name: string; filters: Filters }>('inbox_views', { merchantId: mid, limit: 100 }),
+    getStore().list<InboxView>('inbox_views', { merchantId: mid, limit: 100 }),
   ]);
-  const { lastOrder } = await import('./support');
   const customerIds = new Set(
     result.rows
-      .filter((t) => t.status === 'open')
+      .filter((t) => canLookup && t.status === 'open')
       .map((t) => t.cloverCustomerId)
       .filter((id): id is string => !!id),
   );
-  const contexts = new Map<string, { last: Awaited<ReturnType<typeof lastOrder>>; orderUnavailable: boolean }>(
+  const contexts = new Map<
+    string,
+    { last: Awaited<ReturnType<typeof lastOrder>>; orderUnavailable: boolean }
+  >();
+  // Limit each inbox render to Clover's five concurrent reads per token.
+  const ids = [...customerIds];
+  for (let start = 0; start < ids.length; start += 5) {
     await Promise.all(
-      [...customerIds].map(async (id) => {
+      ids.slice(start, start + 5).map(async (id) => {
         try {
-          return [id, { last: await lastOrder(mid, id), orderUnavailable: false }] as const;
+          contexts.set(id, { last: await lastOrder(mid, id), orderUnavailable: false });
         } catch {
-          return [id, { last: null, orderUnavailable: true }] as const;
+          contexts.set(id, { last: null, orderUnavailable: true });
         }
       }),
-    ),
-  );
+    );
+  }
   const rows = result.rows.map((thread) => ({
-    ...thread,
+    ...threadForViewer(thread, canLookup),
     ...((thread.status === 'open' && thread.cloverCustomerId
       ? contexts.get(thread.cloverCustomerId)
       : undefined) ?? { last: null, orderUnavailable: false }),
   }));
-  return { ...result, rows, report, views: views.map((d) => ({ id: d.id, ...d.data })) };
+  const visibleViews = views.filter((d) => visibleView(d.data, canLookup));
+  return { ...result, rows, report, views: visibleViews.map((d) => ({ id: d.id, ...d.data })) };
 }

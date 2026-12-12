@@ -23,6 +23,9 @@ jobs:
       NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,11 +38,19 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
           docker build --tag ch4t-ci .
+          export SESSION_SECRET ADMIN_TOKEN TOKEN_ENCRYPTION_KEY CLOVER_CLIENT_SECRET CLOVER_WEBHOOK_AUTH
+          SESSION_SECRET=$(openssl rand -hex 32)
+          ADMIN_TOKEN=$(openssl rand -hex 24)
+          TOKEN_ENCRYPTION_KEY=$(openssl rand -hex 32)
+          CLOVER_CLIENT_SECRET=$(openssl rand -hex 32)
+          CLOVER_WEBHOOK_AUTH=$(openssl rand -hex 32)
           container=$(docker run -d --network host --health-interval=2s --health-start-period=2s \
             -e PORT=3106 -e SOURCE_COMMIT -e DATABASE_URL="$CH4T_TEST_DATABASE_URL" \
-            -e APP_BASE_URL=http://127.0.0.1:3106 -e CLOVER_API_BASE=http://127.0.0.1:9 \
-            -e CLOVER_CLIENT_SECRET=local-ci-only -e CLOVER_WEBHOOK_AUTH=local-ci-only ch4t-ci)
+            -e APP_BASE_URL=http://127.0.0.1:3106 -e CLOVER_API_BASE=http://127.0.0.1:3107 \
+            -e CLOVER_WEB_URL=http://127.0.0.1:3107 -e SESSION_SECRET -e ADMIN_TOKEN \
+            -e TOKEN_ENCRYPTION_KEY -e CLOVER_CLIENT_SECRET -e CLOVER_WEBHOOK_AUTH ch4t-ci)
           trap 'docker rm -f "$container" >/dev/null' EXIT
           for attempt in {1..30}; do
             state=$(docker inspect --format '{{.State.Health.Status}}' "$container")
@@ -49,3 +60,4 @@ jobs:
           done
           test "$state" = healthy
           docker exec "$container" node scripts/check-health.mjs --commit "$SOURCE_COMMIT"
+          node scripts/check-merchant.mjs

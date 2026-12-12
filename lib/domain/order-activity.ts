@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readOnlyMerchants, tierAtLeast } from '../app';
 import { getMerchant, merchantTier } from '../clover/oauth';
 import { getStore } from '../core/store';
@@ -13,10 +13,15 @@ const key = (merchant: string, order: string) =>
     .digest('hex');
 let memoryWrite = Promise.resolve();
 
+const generationKey = (mid: string) => `m:${mid}:support:order-index-generation`;
+export function orderIndexGeneration(mid: string) {
+  return getStore().getKv<string>(generationKey(mid));
+}
+
 export async function recordOrderActivity(event: CloverEvent) {
   if (
     event.prefix !== 'O' ||
-    !['CREATE', 'UPDATE'].includes(event.type) ||
+    !['CREATE', 'UPDATE', 'DELETE'].includes(event.type) ||
     !event.objectId ||
     event.ts === null ||
     !Number.isSafeInteger(event.ts) ||
@@ -27,10 +32,13 @@ export async function recordOrderActivity(event: CloverEvent) {
     return;
 
   const merchant = await getMerchant(event.merchantId);
-  if (merchant?.status !== 'active' || !tierAtLeast(merchantTier(merchant), 'premium')) return;
+  if (merchant?.status !== 'active') return;
+  // Every tier shows the latest order. Use an opaque marker, independent of event timestamps and delivery order.
+  const store = getStore();
+  await store.setKv(generationKey(event.merchantId), randomUUID());
+  if (event.type === 'DELETE' || !tierAtLeast(merchantTier(merchant), 'premium')) return;
   const id = key(event.merchantId, event.objectId);
   const at = new Date(event.ts).toISOString();
-  const store = getStore();
   if (store.mode === 'postgres') {
     const db = await supportDatabase();
     await db.query(

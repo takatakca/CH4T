@@ -1,5 +1,24 @@
 # CH4T — finalisation LIVE — 2026-12-06
 
+## Reprise du 11 décembre 2026 au soir, heure de Montréal
+
+**PR nº 6 ouverte. Production non certifiée.** À 23 h 42, Google et Cloudflare renvoient NXDOMAIN pour A, AAAA et CNAME de `ch4t.on2go.ca`. La passerelle renvoie 503 sans réponse JSON de CH4T. Coolify présente la page de connexion. La recherche de la décision Clover retrouve le reçu du 10 novembre uniquement.
+
+### Fonctionnement de la branche
+
+- La recherche d’un dossier accepte les téléphones formatés. Lors de la création avec recherche autorisée, un numéro partagé entre deux clients donne 409 et un répertoire incomplet donne 503. Aucun dossier n’est associé sur la base d’une recherche incertaine. Une absence constatée dans le répertoire complet permet d’ouvrir un fil interne.
+- Sans droit de recherche, l’équipe peut traiter les dossiers selon ses droits internes. Le nom et l’identifiant du client Clover sont masqués, le téléphone est partiellement caché et la recherche libre porte sur le sujet. Aucune commande ni vue de recherche de client n’est transmise. Les comptes protégés conservent la lecture locale. Les routes de soutien bloquent les actions avant écriture d’audit ou rafraîchissement d’un jeton. Le kit partagé demeure inchangé.
+- L’index de dernière commande est invalidé pour le marchand concerné lors des événements de création, modification et suppression. Sans événement reçu, l’index complet expire après cinq minutes. Une page limite à cinq les demandes de détail simultanées, avec réutilisation pour les dossiers du même client.
+- Lors d’une collision, la carte indique le conflit. La note en cours reste en mémoire dans la boîte pendant l’actualisation. L’utilisateur relit les champs actuels et confirme lui-même la note. Recharger la page du navigateur ou la quitter efface le brouillon. Une action de suivi qui dépasserait douze étiquettes est refusée en entier.
+- Le transfert Premium/VIP conserve le dossier initial. La personne qui transfère a un rôle confirmé. Le serveur vérifie le nouvel employé dans le même établissement, puis consigne ensemble le responsable et la note de transfert. Le destinataire conserve ses propres droits de lecture. Aucune notification externe.
+- Le démarrage valide les prérequis PostgreSQL, chiffrement, session et tâches planifiées. La CI utilise la révision de la branche, construit l’image et vérifie le parcours marchand local avec Clover simulé. Les commandes et la distinction avec les contrôles publics figurent dans [DEPLOY.md](../DEPLOY.md).
+
+### Vérifications et dépendances
+
+TypeScript, 120 tests sur 120 avec PostgreSQL 16.16, build de production Next.js 16.4.6 et recette du serveur compilé avec deux sessions simulées. Chromium a reproduit une collision à 390 px en français et à 1 280 px en anglais. Le dossier a conservé les changements du collègue et une seule copie de la note après confirmation. Voir la [PR nº 6](https://github.com/takatakca/CH4T/pull/6) pour les preuves Actions par révision.
+
+Matt conserve la fusion, le choix de la ressource Coolify, la configuration DNS, les secrets et le déploiement. Confirmer PostgreSQL 16 et la sauvegarde, les permissions Clover dont Employees Read, le SHA public, OAuth et un événement réel autorisé. Vérifier aussi la décision de revue et les forfaits existants. La validation des textes par Matt et Pierre, les contrats TR4CKER et fidélité, la coordination des neuf applications pour le kit trilingue et les décisions sur les canaux sortants et l’IA restent nécessaires. Aucun achat, courriel, reset ou déploiement.
+
 ## Vérification du 11 décembre 2026
 
 - **Domaine.** À 0 h 54 (Montréal), les résolveurs Google et Cloudflare ont renvoyé NXDOMAIN pour les trois types A, AAAA et CNAME de `ch4t.on2go.ca`. La passerelle HTTPS a répondu 503 sans JSON CH4T. Les onglets Coolify accessibles affichaient la connexion. L’inventaire actuel des applications du contrôleur reste inconnu.

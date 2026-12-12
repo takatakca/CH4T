@@ -38,7 +38,7 @@ describe.skipIf(!process.env.CH4T_TEST_DATABASE_URL)('PostgreSQL support inbox',
       expect((await orderActivity(other, ['order'])).size).toBe(0);
       for (let i = 0; i < 32; i++) {
         const id = crypto.randomUUID();
-        await store.put('threads', id, mid, { ...t, id }, at);
+        await store.put('threads', id, mid, { ...t, id, phone: '+14165550199' }, at);
       }
       await store.put('threads', t.id, mid, t, at);
       const foreign = crypto.randomUUID();
@@ -48,6 +48,12 @@ describe.skipIf(!process.env.CH4T_TEST_DATABASE_URL)('PostgreSQL support inbox',
       expect(pages[0].total).toBe(33);
       expect((await inboxPage(mid, filters({ text: 'unknown' }))).total).toBe(0);
       expect((await inboxPage(mid, filters({ text: 'DELIVERY' }), 100)).page).toBe(3);
+      for (const text of ['(514) 555-0101', '+1 514 555 0101', '514.555', '5550101']) {
+        const found = await inboxPage(mid, filters({ text }));
+        expect(found.rows.map((row) => row.id)).toEqual([t.id]);
+      }
+      expect((await inboxPage(mid, filters({ text: 'unknown 514-555' }))).total).toBe(0);
+      expect((await inboxPage(mid, filters({ text: '(514) 555-0101' }), 1, new Date(), false)).total).toBe(0);
       const results = await Promise.all(
         [1, 2].map((i) =>
           triage(mid, t.id, { version: 0, note: String(i), workflow: 'follow-up' }, 'agent', true),

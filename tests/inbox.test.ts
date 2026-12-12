@@ -35,6 +35,25 @@ describe('merchant support inbox', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('matches formatted phone fragments while keeping subject, customer and status filters literal', async () => {
+    const store = getStore();
+    await store.put('threads', 'phone', MID, seedThread('phone', { priority: 'urgent' }));
+    await store.put('threads', 'closed', MID, seedThread('closed', { status: 'closed' }));
+    await store.put('threads', 'foreign', 'OTHER', seedThread('foreign'));
+    await store.put('threads', 'literal', MID, seedThread('literal', {
+      subject: 'Reference (514) 555-0101', customerName: 'Desk 555-01', phone: '+14165550199',
+    }));
+    const search = async (text: string, priority?: string) =>
+      (await inboxPage(MID, filters({ text, priority }))).rows.map((t) => t.id).sort();
+    expect(await search('(514) 555-0101')).toEqual(['literal', 'phone']);
+    expect(await search('+1 514 555 0101')).toEqual(['phone']);
+    expect(await search('555-01', 'urgent')).toEqual(['phone']);
+    expect(await search('5550101')).toEqual(['phone']);
+    expect(await search('Desk 555-01')).toEqual(['literal']);
+    expect(await search('Unknown 555-01')).toEqual([]);
+    expect(await search('()-')).toEqual([]);
+  });
+
   const request = (body: unknown, role: 'manager' | null = 'manager', signed = true) =>
     inbox(
       new Request('https://app.example.ca/api/support/inbox', {

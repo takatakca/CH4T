@@ -21,7 +21,7 @@ Prix facturés via les plans d'abonnement du Clover App Market (trois paliers co
 
 ## Permissions Clover visées
 
-Customers R · Orders R · Merchant R
+Customers R · Orders R · Merchant R · Employees R (rôles et attribution)
 
 ## Structure
 
@@ -36,9 +36,9 @@ Customers R · Orders R · Merchant R
 Cette application fait partie de la suite TAKATAK sur Clover : toutes les apps partagent le même dos d'événements (webhooks Clover), le même **client unique reconnu par son numéro de téléphone** (+ courriel), et les mêmes commandes et paiements Clover. Aucune app ne vit en silo : les données qu'elle produit alimentent les autres apps de la suite (voir « Clover API — Main Stuff — Robot Notepad », section 3, déposé au Drive Opérations et dans `~/workspace/clover-apps/`).
 
 
-## État du code (2026-10-28)
+## État de la branche de revue (2026-12-11)
 
-Application Next.js 16 qui fonctionne (tests verts, build OK). Mise en ligne : `DEPLOY.md` § 5.
+La [PR nº 6](https://github.com/takatakca/CH4T/pull/6) se vérifie avec PostgreSQL 16 et Clover simulé. Voir le [suivi des preuves LIVE](docs/FINALISATION_LIVE.md) et les [étapes de mise en ligne](DEPLOY.md).
 
 **Ce qui marche :**
 - **Commun (kit Suite TAKATAK, identique dans les 9 apps)** : connexion Clover OAuth v2 (jetons scellés, rafraîchis
@@ -51,13 +51,17 @@ Application Next.js 16 qui fonctionne (tests verts, build OK). Mise en ligne : `
   Paiements et dépôts, Sécurité et données (export JSON), Journal d'activité · rôle Clover de la personne (propriétaire,
   administrateur, gérant, employé) vérifié par le serveur pour chaque action sensible, et noté au journal · sélecteur
   des 9 apps de la suite (annuaire Food Hub) · version mobile. Comment tout s'emboîte : `docs/SUITE_KIT.md`.
-- Fils de soutien internes par téléphone client, avec le client Clover et sa dernière commande ; notes ; fermeture
+- Fils internes paginés, recherche par sujet, nom ou téléphone selon les droits, vues d’équipe, étiquettes, priorité, attribution, échéances, notes, réouverture et rapports. En cas de conflit, la note reste en mémoire pendant l’actualisation dans la boîte. La personne relit le dossier avant de confirmer.
+- Recherche Clover avec contrôle des numéros partagés et des réponses incomplètes. La dernière commande est relue après réception d’un événement concernant le marchand.
+- Premium et VIP ajoutent l’historique des commandes, l’activité reçue et le transfert interne avec note à un employé confirmé par Clover. L’équipe continue sur le dossier initial, avec les droits de chaque personne.
 - Réponses modèles FR/EN que l'équipe copie dans son propre canal
 - **Aucun envoi** : pas de WhatsApp, pas de SMS, pas d'IA (règle du README : exception de Pierre requise) — un test
   vérifie qu'aucun code d'envoi n'existe
 
 **Ce qui reste :**
-- Tout canal d'envoi, seulement après l'exception accordée par Pierre.
+- Matt conserve la fusion et le déploiement. Vérifier le DNS, PostgreSQL, le SHA servi, les permissions, OAuth, les webhooks et la décision de revue Clover.
+- Les contrats de suivi TR4CKER et de soldes LOY4LTY/REW4RDS restent à valider. La navigation trilingue relève du kit commun.
+- Les canaux sortants exigent une décision par canal, des consentements vérifiables et une approbation par message. La réserve de Pierre sur les réponses IA demeure en vigueur.
 
 **Développer :** `npm install` · `npm run dev` · `npm run typecheck` · `npm test` · `npm run build`. Règles pour
 les agents : `AGENTS.md` ; journal : `WORKLOG.md`.

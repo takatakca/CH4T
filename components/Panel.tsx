@@ -1,3 +1,4 @@
+import { readOnlyMerchants } from '@/lib/app';
 import { pick } from '@/lib/core/i18n';
 import { filters, inboxScreen } from '@/lib/domain/inbox';
 import { Inbox } from './Inbox';
@@ -10,11 +11,29 @@ import { Badge, Banner, Card, Empty, Stat } from './ui';
 // Nothing is sent to customers: staff reply with their usual channel.
 export async function Panel({ ctx, section }: { ctx: PageCtx; section: string; query?: Record<string, string> }) {
   const { lang } = ctx;
+  const protectedAccount = readOnlyMerchants().has(ctx.merchantId!);
+  const canLookup = !protectedAccount && ctx.can('support.lookup');
+  if (protectedAccount && (section === 'new' || section === 'lookup')) {
+    return <p>{pick(lang, 'Marchand en lecture seule. Consultez les dossiers existants.', 'Read-only merchant. You can review existing cases.')}</p>;
+  }
   switch (section) {
     case '':
-    case 'closed': return <Inbox history={ctx.tier !== 'base' && ctx.can('support.lookup')} initial={await inboxScreen(ctx.merchantId!, filters({status:section || 'open'}), 1)} key={section} lang={lang} closed={section === 'closed'} canEdit={ctx.can('support.threads')} verified={ctx.roleVerified} />;
+    case 'closed': return (
+      <Inbox
+        key={JSON.stringify([ctx.merchantId, ctx.session?.employeeId, section, canLookup, ctx.tier, ctx.can('support.threads')])}
+        canLookup={canLookup}
+        premium={ctx.tier !== 'base'}
+        initial={await inboxScreen(ctx.merchantId!, filters({status:section || 'open'}), 1, canLookup)}
+        lang={lang}
+        closed={section === 'closed'}
+        canEdit={!protectedAccount && ctx.can('support.threads')}
+        verified={ctx.roleVerified}
+      />
+    );
     case 'new': return (
-      <Card title={pick(lang, 'Nouveau fil', 'New thread')} icon="plus" sub={pick(lang, 'Le client est retrouvé dans Clover par son téléphone.', 'The customer is found in Clover by phone.')}>
+      <Card title={pick(lang, 'Nouveau fil', 'New thread')} icon="plus" sub={canLookup
+        ? pick(lang, 'Le client est retrouvé dans Clover par son téléphone.', 'The customer is found in Clover by phone.')
+        : pick(lang, 'Votre rôle permet d’ouvrir un fil interne sans rechercher de client dans Clover.', 'Your role can open an internal thread without a Clover customer lookup.')}>
         <ApiForm action="/api/support/threads" fields={[
           { name: 'phone', label: pick(lang, 'Téléphone du client', 'Customer phone'), type: 'tel', required: true },
           { name: 'subject', label: pick(lang, 'Sujet', 'Subject'), required: true },
@@ -42,7 +61,7 @@ async function Templates({ ctx }: { ctx: PageCtx }) {
         {tpl.length === 0 ? <Empty icon="template">{pick(lang, 'Aucune réponse modèle.', 'No reply template.')}</Empty>
           : tpl.map((x) => <details key={x.id} className="tpl"><summary>{x.title}</summary><p>{x.fr}</p>{x.en && <p className="muted">{x.en}</p>}</details>)}
       </Card>
-      {ctx.can('support.templates') && (
+      {!readOnlyMerchants().has(merchantId!) && ctx.can('support.templates') && (
         <Card title={pick(lang, 'Nouvelle réponse', 'New reply')} icon="plus">
           <ApiForm action="/api/support/templates" fields={[{ name: 'title', label: pick(lang, 'Titre', 'Title'), required: true }, { name: 'fr', label: 'Français', type: 'textarea' }, { name: 'en', label: 'English', type: 'textarea' }]} submit={pick(lang, 'Ajouter', 'Add')} done={pick(lang, 'Ajoutée.', 'Added.')} />
         </Card>

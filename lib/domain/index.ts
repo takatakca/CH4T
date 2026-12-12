@@ -30,6 +30,7 @@ export const tierFeatures: TierFeatures = {
     ['Aucun envoi automatique : vous gardez la main', 'No automatic sending: you stay in control'],
   ],
   premium: [
+    ['Transfert interne avec note et historique du dossier', 'Internal handoff with a note and the case history'],
     ['Historique des commandes Clover accessibles pour le client du dossier', 'Available Clover order history for the customer on a case'],
     ['État actuel et dernière activité Clover dans l’historique du dossier', 'Current state and latest Clover activity in case order history'],
   ],

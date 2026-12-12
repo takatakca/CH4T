@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addNote, addTemplate, clearCustomerCache, findCustomer, lastOrder, listThreads, openThread, templates } from '@/lib/domain/support';
-import { connect, fakeClover, MID } from './helpers';
+import { GET as lookupGet, POST as lookupPost } from '@/app/api/support/lookup/route';
+import { sessionCookieName, signSession } from '@/lib/core/session';
+import { connect, fakeClover, json, MID } from './helpers';
 
 beforeEach(async () => {
   clearCustomerCache();
@@ -34,6 +36,78 @@ describe('support', () => {
     expect(await listThreads(MID, 'open')).toHaveLength(0);
     expect((await listThreads(MID, 'closed'))[0].notes.map((n) => n.text)).toEqual(['Client a appelé', 'Rabais offert']);
     expect(await addNote('OTHERMERCHANT', r.thread.id, 'x', 'y')).toMatchObject({ ok: false });
+  });
+
+  const phone = '+15145550101';
+  const customer = (id: string) => ({ id, phoneNumbers: { elements: [{ phoneNumber: phone }] } });
+  const lookup = (method: 'GET' | 'POST') => {
+    const url = new URL('https://app.example.ca/api/support/lookup');
+    const headers = { cookie: sessionCookieName() + '=' + signSession({ merchantId: MID, role: 'owner' }), 'content-type': 'application/json' };
+    if (method === 'GET') {
+      url.searchParams.set('phone', phone);
+      return lookupGet(new Request(url, { headers }));
+    }
+    return lookupPost(new Request(url, { method, headers, body: JSON.stringify({ phone }) }));
+  };
+
+  it('reports a failed second page without caching a partial customer or writing a thread', async () => {
+    const full = [customer('MATCH'), ...Array.from({ length: 999 }, (_, i) => ({ id: 'other-' + i }))];
+    let failNext = true;
+    fakeClover([u => {
+      if (!u.pathname.endsWith('/customers')) return undefined;
+      if (u.searchParams.get('offset') === '0') return { elements: full };
+      return failNext ? json({ error: 'provider detail' }, 502) : { elements: [] };
+    }]);
+    await connect();
+    const response = await lookup('POST');
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain('provider detail');
+    expect(await openThread(MID, { phone, subject: 'QA' })).toMatchObject({ ok: false, status: 503 });
+    expect(await listThreads(MID)).toEqual([]);
+    failNext = false;
+    expect(await findCustomer(MID, phone)).toEqual({ id: 'MATCH', name: null });
+  });
+
+  it('refuses ambiguous records, re-reads a reassigned number and treats a complete miss as a valid unlinked case', async () => {
+    let ids = ['one', 'two'];
+    fakeClover([u => u.pathname.endsWith('/customers') ? { elements: ids.map(customer) } : undefined]);
+    await connect();
+    expect((await lookup('GET')).status).toBe(409);
+    expect(await openThread(MID, { phone, subject: 'QA' })).toMatchObject({ ok: false, status: 409 });
+    ids = ['one'];
+    expect(await findCustomer(MID, phone)).toMatchObject({ id:'one' });
+    ids = ['two'];
+    expect(await findCustomer(MID, phone)).toMatchObject({ id:'two' });
+    ids = [];
+    expect(await (await lookup('POST')).json()).toMatchObject({ok:true, customer:null, lastOrder:null});
+    expect(await openThread(MID, {phone, subject:'QA'})).toMatchObject({ok:true,thread:{cloverCustomerId:null}});
+    expect(await listThreads(MID)).toHaveLength(1);
+  });
+
+  it('rejects a malformed successful directory response', async () => {
+    fakeClover([u => u.pathname.endsWith('/customers') ? {unexpected:[]} : undefined]);
+    await connect();
+    expect((await lookup('GET')).status).toBe(503);
+  });
+
+  it('refuses incomplete order facts, preserves a genuine zero total and returns every expanded line item', async () => {
+    const items = Array.from({ length: 21 }, (_, i) => ({name:'Item '+i}));
+    const complete = {id:'latest',customers:{elements:[{id:'match'}]},total:0,createdTime:200,lineItems:{elements:items}};
+    let detail: Record<string, unknown> = complete;
+    fakeClover([u => {
+      if (u.pathname.endsWith('/customers')) return {elements:[customer('match')]};
+      if (u.pathname.endsWith('/orders')) return {elements:[complete]};
+      if (u.pathname.endsWith('/orders/latest')) return detail;
+    }]);
+    await connect();
+    for (const patch of [{total:null},{createdTime:null},{customers:{}},{lineItems:null},{id:'different'},{lineItems:{elements:[{name:null}]}}]) {
+      detail={...complete,...patch};
+      expect((await lookup('POST')).status).toBe(503);
+    }
+    detail = complete;
+    const response = await lookup('GET');
+    expect(response.status).toBe(200);
+    expect((await response.json()).lastOrder).toEqual({id:'latest',createdTime:200,totalCents:0,items:items.map(i=>i.name)});
   });
 
   it('templates: defaults + the merchant’s own', async () => {

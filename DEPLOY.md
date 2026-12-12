@@ -13,9 +13,14 @@ Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Matt vérifi
 
 ## 2. Variables d'environnement (serveur de l'app — noms seulement)
 
-`CLOVER_APP_ID` (= `RGE4PFGC9SR7C`) · `CLOVER_CLIENT_ID` · `CLOVER_CLIENT_SECRET` · `CLOVER_WEBHOOK_AUTH` · `CLOVER_API_BASE` · `APP_BASE_URL` · `DATABASE_URL`
+`CLOVER_APP_ID` (= `RGE4PFGC9SR7C`) · `CLOVER_CLIENT_ID` · `CLOVER_CLIENT_SECRET` · `CLOVER_WEBHOOK_AUTH` · `CLOVER_API_BASE` · `APP_BASE_URL` · `DATABASE_URL` · `TOKEN_ENCRYPTION_KEY` · `SESSION_SECRET` · `ADMIN_TOKEN` · `SOURCE_COMMIT`
 
-## 3. Test
+Les lancements par npm et Docker lisent les variables du processus avant le chargement de Next.js. Injecter les valeurs existantes au démarrage. CH4T refuse de démarrer sans adresse PostgreSQL, sans clé de chiffrement de 32 octets en hexadécimal ou Base64, sans secret de session d’au moins 32 caractères ou sans jeton opérateur d’au moins 24 caractères. Conserver la clé de chiffrement déjà utilisée pour les installations. Les exemples de génération de la section 5.1 concernent uniquement des valeurs jamais créées.
+
+## 3. Vérifications
+
+La [CI de la branche](.github/workflows/ch4t.yml) compare la révision extraite au SHA attendu avant de construire l’image. Elle emploie une base PostgreSQL 16 éphémère, des secrets aléatoires et un simulateur Clover local. Le [parcours marchand isolé](scripts/check-merchant.mjs) crée deux sessions sur un marchand fictif, exerce la création de dossier, un conflit concurrent, la réception du webhook, le transfert et la révocation du droit de recherche. Ce script est destiné exclusivement à cette CI isolée. Pour le domaine réel, utiliser uniquement le contrôle public de la section 5.1 et les observations autorisées de la section 5.4.
+
 
 - [ ] Vérifier l’ouverture de CH4T depuis un marchand de revue déjà autorisé et le retour OAuth sur le domaine prévu.
 - [ ] Observer les événements Clover autorisés qui arrivent naturellement. Rattacher chaque observation au bon marchand et à la version déployée, avec statut HTTP et preuve de traitement applicatif.

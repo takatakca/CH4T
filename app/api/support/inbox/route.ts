@@ -1,9 +1,9 @@
+import { requireSupportAction, mayLookup } from '@/lib/domain/support-access';
 import crypto from 'node:crypto';
-import { readOnlyMerchants } from '@/lib/app';
 import { isCtx, requireMerchant } from '@/lib/core/guard';
 import { ok, fail, readJson } from '@/lib/core/http';
 import { getStore } from '@/lib/core/store';
-import { filters, inboxScreen } from '@/lib/domain/inbox';
+import { filters, inboxScreen, visibleView, type InboxView } from '@/lib/domain/inbox';
 import { customerHistoryPage } from '@/lib/domain/orders';
 import type { Thread } from '@/lib/domain/support';
 import { triage } from '@/lib/domain/triage';
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const input = await readJson(req);
   if (!input) return fail('JSON body required.');
   if (input.action === 'history') {
-    const c = await requireMerchant(req, 'premium', { action: 'support.lookup' });
+    const c = await requireSupportAction(req, 'premium', 'support.lookup');
     if (!isCtx(c)) return c;
     const thread = await getStore().get<Thread>('threads', String(input.id));
     if (!thread || thread.merchantId !== c.merchantId || !thread.data.cloverCustomerId)
@@ -27,23 +27,30 @@ export async function POST(req: Request) {
     }
   }
   const read = input.action === 'search';
-  const c = await requireMerchant(req, 'base', read ? {} : { action: 'support.threads' });
+  const handoff = input.action === 'edit' && input.workflow === 'handoff';
+  const c = read
+    ? await requireMerchant(req)
+    : await requireSupportAction(req, handoff ? 'premium' : 'base', 'support.threads');
   if (!isCtx(c)) return c;
   const mid = c.merchantId;
-  if (!read && readOnlyMerchants().has(mid)) return fail('Read-only merchant.', 403);
   const f = filters(input.filters ?? {});
   const store = getStore();
-  if (read) return ok(await inboxScreen(mid, f, input.page));
+  if (read) return ok(await inboxScreen(mid, f, input.page, await mayLookup(c)));
   if (input.action === 'saveView') {
     const name = typeof input.name === 'string' ? input.name.trim().slice(0, 60) : '';
     if (!name) return fail('Give the view a name.');
-    await store.put('inbox_views', crypto.randomUUID(), mid, { name, filters: f });
+    await store.put('inbox_views', crypto.randomUUID(), mid, {
+      name,
+      filters: f,
+      subjectOnly: !(await mayLookup(c)),
+    });
     return ok();
   }
   if (input.action === 'removeView') {
     const id = String(input.id);
-    const row = await store.get('inbox_views', id);
-    if (!row || row.merchantId !== mid) return fail('View not found.', 404);
+    const row = await store.get<InboxView>('inbox_views', id);
+    if (!row || row.merchantId !== mid || !visibleView(row.data, await mayLookup(c)))
+      return fail('View not found.', 404);
     await store.remove('inbox_views', id);
     return ok();
   }
