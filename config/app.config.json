@@ -3,7 +3,7 @@
   "name": "CH4T by TAKATAK",
   "cloverAppId": "RGE4PFGC9SR7C",
   "developerId": "9KJ25ATT15TTW",
-  "portalStatus": "draft",
+  "portalStatus": "submitted",
   "webhookEvents": [
     "O",
     "C",
@@ -31,7 +31,11 @@
     "CLOVER_WEBHOOK_AUTH",
     "CLOVER_API_BASE",
     "APP_BASE_URL",
-    "DATABASE_URL"
+    "DATABASE_URL",
+    "TOKEN_ENCRYPTION_KEY",
+    "SESSION_SECRET",
+    "ADMIN_TOKEN",
+    "SOURCE_COMMIT"
   ],
   "summaryFr": "Soutien client de la suite TAKATAK : fils de soutien par client reconnu par téléphone, avec sa dernière commande Clover. Aucun message envoyé au client pour l’instant.",
   "summaryEn": "Customer support for the TAKATAK Suite: support threads per customer recognised by phone, with their last Clover order. No message is sent to customers yet."

@@ -1,9 +1,10 @@
 // CH4T's side of the shared shell: hooks, menu sections, authorized actions, device kinds, what each plan adds.
-// No hooks: no automatic message, no AI reply (spec rule: exception from Pierre required first).
+// Order webhooks record internal activity for the merchant’s dashboard.
+import { recordOrderActivity } from './order-activity';
 import type { AppHooks } from '../hooks';
 import type { AppAction, AppSection, DeviceKind, TierFeatures } from '../nav';
 
-export const hooks: AppHooks = {};
+export const hooks: AppHooks = { onCloverEvent: recordOrderActivity };
 
 export const sections: AppSection[] = [
   { slug: '', fr: 'Fils ouverts', en: 'Open threads', icon: 'chat', hintFr: 'Chaque demande d’un client, avec sa dernière commande Clover.', hintEn: 'Each customer request, with their last Clover order.' },
@@ -29,7 +30,9 @@ export const tierFeatures: TierFeatures = {
     ['Aucun envoi automatique : vous gardez la main', 'No automatic sending: you stay in control'],
   ],
   premium: [
-    ['Bientôt : historique complet des commandes du client, notifications d’état de commande', 'Coming: the customer’s full order history, order status notifications'],
+    ['Transfert interne avec note et historique du dossier', 'Internal handoff with a note and the case history'],
+    ['Historique des commandes Clover accessibles pour le client du dossier', 'Available Clover order history for the customer on a case'],
+    ['État actuel et dernière activité Clover dans l’historique du dossier', 'Current state and latest Clover activity in case order history'],
   ],
   vip: [
     ['Bientôt : suivi TR4CKER et soldes LOY4LTY / REW4RDS dans le fil', 'Coming: TR4CKER tracking and LOY4LTY / REW4RDS balances in the thread'],
