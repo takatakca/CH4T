@@ -1,5 +1,11 @@
 # CH4T — finalisation LIVE — 2026-12-06
 
+## Revalidation du 12 décembre 2026, vers 11 h 41 à Montréal
+
+- La PR nº 6 est ouverte et sans conflit. La tête applicative réexaminée est `fa98f9956740edff8f681c908c243451dffeb250`. Elle est à neuf commits devant `main` (`6e240e54a08c14cfab0a8b65c92df1aa5630b5a5`) et n’a aucun retard. Le [contrôle CH4T](https://github.com/takatakca/CH4T/actions/runs/48933678032/job/150501790470) a réussi, avec TypeScript, 120/120 tests sur PostgreSQL 16, build Next.js 16.4.6, image Docker saine avec SHA exact et parcours Clover simulé. Le contrôle Cursor est neutre. Son automate n’a pas démarré sur le solde de l’équipe. GitHub indique une PR fusionnable et aucune revue n’est enregistrée. Aucun nouvel échec applicatif à corriger. Nouvelle vérification locale réussie avec TypeScript, 120 tests sur PostgreSQL 16.16 et build de production.
+- Google Public DNS a renvoyé `Status=3` (`NXDOMAIN`) pour A, AAAA et CNAME, avec SOA de `on2go.ca` (numéro de série 2026121200) et aucune réponse pour le sous-domaine. Un second accès à l’URL de santé publique a échoué à la résolution avant HTTP. Il n’y a pas de mesure HTTP 503 renouvelée à cette heure. Voir [A](https://dns.google/resolve?name=ch4t.on2go.ca&type=A), [AAAA](https://dns.google/resolve?name=ch4t.on2go.ca&type=AAAA) et [CNAME](https://dns.google/resolve?name=ch4t.on2go.ca&type=CNAME).
+- La [liste de vérification de production](RECETTE_PRODUCTION.md) ordonne les opérations réservées à Matt et à l’opérateur. La révision pour la production doit venir de `main` après fusion. PostgreSQL, TLS, OAuth et le traitement effectif d’un événement réel autorisé restent à prouver. Le reçu Clover reste la dernière pièce consignée au journal Drive. Aucun changement de production ni d’accès effectué. Aucun courriel ni reset.
+
 ## Reprise du 11 décembre 2026 au soir, heure de Montréal
 
 **PR nº 6 ouverte. Production non certifiée.** À 23 h 42, Google et Cloudflare renvoient NXDOMAIN pour A, AAAA et CNAME de `ch4t.on2go.ca`. La passerelle renvoie 503 sans réponse JSON de CH4T. Coolify présente la page de connexion. La recherche de la décision Clover retrouve le reçu du 10 novembre uniquement.

@@ -1,0 +1,35 @@
+# CH4T — recette et mise en production
+
+Exécution par Matt ou l’opérateur qu’il autorise. Ce document prépare la mise en production de la [PR nº 6](https://github.com/takatakca/CH4T/pull/6). Il ne constate aucun déploiement. Le [guide DEPLOY](../DEPLOY.md) décrit les réglages Clover et Coolify.
+
+## 1. Autoriser la révision et identifier la cible
+
+- [ ] Reconfirmer que la PR nº 6 vise `main`, que la tête a le contrôle GitHub **CH4T / verify** réussi et que GitHub ne signale pas de conflit. Matt décide de la fusion. Consigner le SHA Git **complet de `main` après fusion**. C’est ce SHA, et non le SHA de la PR, qui fait foi si la fusion produit une autre révision. Attendre le succès du contrôle CH4T sur ce SHA.
+- [ ] Dans Coolify, identifier la ressource reliée à `takatakca/CH4T`, son hôte et son éventuelle version existante. Réutiliser la ressource confirmée. Si aucune ressource ne correspond, Matt choisit la cible. Relever le SHA et l’image antérieurs lorsqu’ils existent, ainsi que la marche de retour. Ne pas reprendre l’adresse d’un autre service par déduction.
+- [ ] Vérifier PostgreSQL 16 sur le réseau privé. Utiliser une base CH4T et un rôle dédié capable d’initialiser et d’utiliser `app_kv`, `app_docs` et leurs index. Confirmer la sauvegarde, sa date et une preuve de restauration sur une base isolée. Ne jamais restaurer par-dessus la production pour la recette. Vérifier sur l’hôte la marge CPU, mémoire et disque pour l’image et la base, et la marge PostgreSQL pour **jusqu’à neuf connexions par processus CH4T** (cinq pour le magasin partagé, quatre pour le soutien), en tenant compte des réplicas, des redémarrages et des autres services. Consigner les valeurs relevées.
+- [ ] Vérifier les valeurs existantes en privé dans Coolify. Vérifier `APP_BASE_URL=https://ch4t.on2go.ca`, `CLOVER_APP_ID=RGE4PFGC9SR7C`, client OAuth de cette application, `CLOVER_API_BASE=https://api.clover.com`, `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY` (32 octets), `SESSION_SECRET` (au moins 32 caractères), `ADMIN_TOKEN` (au moins 24), `CLOVER_CLIENT_SECRET`, `CLOVER_WEBHOOK_AUTH` et `SOURCE_COMMIT` égal au SHA retenu. Garder les secrets, les clés existantes et la protection du marchand dormant. Pour une toute première vérification Clover, voir l’exception temporaire au point 3. Laisser l’intégration Food Hub déconnectée si elle ne fait pas partie du déploiement autorisé.
+
+## 2. Vérifier le routage et la santé
+
+- [ ] Sur autorisation, construire le Dockerfile du SHA retenu et démarrer CH4T sur le port interne 3000. Vérifier l’état du conteneur et la liaison PostgreSQL depuis Coolify. Ne pas exposer PostgreSQL sur Internet.
+- [ ] Une fois l’origine confirmée, faire publier par l’opérateur DNS l’enregistrement correspondant à la cible et vérifier sa résolution depuis deux résolveurs publics. L’absence d’AAAA reste acceptable si l’origine confirmée est IPv4 seulement. Vérifier l’HTTPS public, la chaîne du certificat et le nom `ch4t.on2go.ca` sans désactiver la vérification TLS. Une réponse d’une passerelle seule ou d’une autre application ne valide rien.
+- [ ] Après configuration complète de Clover, ouvrir le dépôt au SHA retenu et exécuter la commande suivante avec le SHA consigné dans `CH4T_EXPECTED_SHA`.
+
+```bash
+node scripts/check-health.mjs --live --commit "$CH4T_EXPECTED_SHA"
+```
+
+- [ ] Consigner heure UTC, URL, HTTP 200 et les champs publics attendus. `app=ch4t`, `cloverAppId=RGE4PFGC9SR7C`, `ok=true`, `storage=ok`, `storageMode=postgres`, `missing=[]`, `commit` égal au SHA retenu. Vérifier HTTP 200 et la langue de chacune des quatre pages légales `/legal/confidentialite`, `/legal/conditions`, `/legal/privacy` et `/legal/terms`.
+
+## 3. Vérifier Clover et les tâches d’exploitation
+
+- [ ] Dans le portail Clover, vérifier la soumission reçue le 10 novembre, sa décision et le périmètre effectivement approuvé. Comparer les plans existants Base, Premium et VIP avec le dossier de revue. La recette exclut toute nouvelle soumission, modification de forfait, transaction ou tout paiement.
+- [ ] Vérifier Customers Read, Orders Read, Merchant Read et Employees Read. Le paramétrage attendu comprend la Site URL `https://ch4t.on2go.ca`, chemin de lancement `/api/clover/connect/callback`, retour OAuth de type Code, redirection autorisée à `https://ch4t.on2go.ca/api/clover/connect/callback` et webhook HTTPS à `https://ch4t.on2go.ca/api/clover/webhooks` pour O, C et A. En première configuration seulement, la sonde Docker tolère l’absence de `CLOVER_WEBHOOK_AUTH` pour recevoir la vérification initiale. Récupérer le code via le canal opérateur, renseigner l’authentification fournie par Clover et appliquer la configuration dans Coolify. Refaire alors la sonde stricte du point 2. Ne publier aucun code ni extrait de journal contenant un secret.
+- [ ] Avec un marchand de revue déjà autorisé, hors marchand protégé, lancer CH4T depuis Clover. Vérifier le retour vers `/app`, l’établissement, le rôle confirmé d’un propriétaire et le rôle d’un employé. Confirmer les droits réglés dans **Compte → Actions autorisées**. Un rôle non confirmé doit être résolu avant d’ouvrir la recette aux employés. Vérifier avec une commande existante que la personne habilitée voit le bon contexte et qu’un rôle privé de recherche ne reçoit ni identifiant, ni commande, ni numéro complet. Pour Premium/VIP, vérifier l’historique et le transfert interne sur un dossier de revue autorisé selon le [dossier bilingue](listing/PACKAGE.md). Ne rien envoyer à un client.
+- [ ] Observer un événement Clover réel, déjà autorisé et attendu. Relever l’heure, la preuve de réception HTTP et le résultat applicatif du même événement (par exemple, date d’activité visible dans l’historique Premium/VIP). Le webhook répond avant la fin du traitement. Un HTTP 200 seul ne prouve pas que le traitement a abouti. Vérifier qu’une nouvelle lecture reste cloisonnée au marchand. Ne pas générer de transaction pour provoquer un événement.
+- [ ] Dans Coolify, vérifier l’exécution de `GET /api/cron` toutes les cinq minutes avec le jeton opérateur injecté en privé. Vérifier une exécution réussie et l’absence d’erreur dans le résultat `suite`, `directory`, `auditPurged` ou `app`. Le statut HTTP seul ne couvre pas les erreurs partielles. Vérifier les alertes de santé et la prochaine sauvegarde. Si une vérification échoue, mettre la recette en pause, conserver les preuves, et laisser Matt décider du retour à l’image approuvée. Aucun reset de base.
+
+## 4. Consigner la décision
+
+- [ ] Mettre à jour GitHub et le dossier CH4T dans Drive avec SHA et image, heures, DNS/TLS, santé PostgreSQL, pages légales, statut Clover, résultat OAuth et preuve du traitement d’un webhook. Masquer les données marchands et clients et ne jamais inclure de secrets.
+- [ ] Séparer la recette technique LIVE de la décision de revue Clover. Les textes FR/EN et légaux attendent la validation de Matt/Pierre. Le suivi TR4CKER, les soldes fidélité, la navigation commune trilingue, les canaux sortants et l’IA ont des dépendances distinctes. Garder ces écarts ouverts jusqu’à leurs propres preuves.

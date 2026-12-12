@@ -2,6 +2,8 @@
 
 Le reçu Clover du 10 novembre 2026 confirme la soumission de CH4T. Matt vérifie le résultat de la revue et la configuration existante avant tout changement au portail.
 
+Pour l’ordre des opérations, les points d’arrêt et les preuves à recueillir, suivre la [recette de mise en production](docs/RECETTE_PRODUCTION.md).
+
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
 - [ ] Ouvrir l'app `RGE4PFGC9SR7C` → vérifier nom, pays (Canada), type d'app.
