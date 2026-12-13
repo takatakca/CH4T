@@ -16,23 +16,30 @@ interface CloverOrder {
   customers?: { elements?: { id?: string }[] };
 }
 const PAGE_SIZE = 100;
+// Match the timestamp accepted for order details and activity. An invalid date
+// must not displace the latest usable order in the merchant index.
+function isOrderTime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 8.64e15;
+}
+
 async function orderPage(mid: string, offset: number) {
   const r = await cloverGet<{ elements?: CloverOrder[] }>(mid, mpath(mid, '/orders'), {
     expand: 'customers',
     limit: PAGE_SIZE,
     offset,
   });
-  if (!r.ok || !Array.isArray(r.json?.elements)) throw new Error('Clover order history is unavailable.');
+  if (!r.ok || !Array.isArray(r.json?.elements) || r.json.elements.length > PAGE_SIZE)
+    throw new Error('Clover order history is unavailable.');
   return r.json.elements;
 }
 export async function customerHistoryPage(mid: string, customerId: string, offset: number) {
   const page = await orderPage(mid, offset);
   const orders: OrderSummary[] = [];
   for (const o of page)
-    if (o.id && Number.isFinite(o.createdTime) && o.customers?.elements?.some((c) => c.id === customerId)) {
+    if (o.id && isOrderTime(o.createdTime) && o.customers?.elements?.some((c) => c.id === customerId)) {
       orders.push({
         id: o.id,
-        createdTime: o.createdTime!,
+        createdTime: o.createdTime,
         totalCents: Number.isFinite(o.total) ? o.total! : null,
         state: o.state ?? null,
       });
@@ -76,12 +83,12 @@ async function advanceIndex(mid: string, index: OrderIndex) {
   for (let i = 0; i < 5; i++) {
     const page = await orderPage(mid, index.offset);
     for (const o of page) {
-      if (!o.id || !Number.isFinite(o.createdTime)) continue;
+      if (!o.id || !isOrderTime(o.createdTime)) continue;
       for (const c of o.customers?.elements ?? []) {
         if (!c.id) continue;
         const prev = index.latest.get(c.id);
-        if (!prev || o.createdTime! > prev.at || (o.createdTime === prev.at && o.id > prev.id))
-          index.latest.set(c.id, { id: o.id, at: o.createdTime! });
+        if (!prev || o.createdTime > prev.at || (o.createdTime === prev.at && o.id > prev.id))
+          index.latest.set(c.id, { id: o.id, at: o.createdTime });
       }
     }
     index.offset += page.length;

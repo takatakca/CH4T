@@ -35,6 +35,24 @@ describe('merchant support inbox', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each(['(514)\u00a0555\u20110101', '+1 514\u2013555\u20130101'])(
+    'finds a pasted phone with typographic separators (%s) without changing literal filters',
+    async (text) => {
+      const store = getStore();
+      await store.put('threads', 'phone', MID, seedThread('phone'));
+      await store.put('threads', 'literal', MID, seedThread('literal', {
+        subject: 'Reference 555\u201101', phone: '+14165550199',
+      }));
+      const search = async (term: string, canLookup = true) =>
+        (await inboxPage(MID, filters({ text: term }), 1, new Date(), canLookup)).rows.map((t) => t.id);
+      expect(await search(text)).toEqual(['phone']);
+      expect(await search(text, false)).toEqual([]);
+      expect(await search('Reference 555\u201101')).toEqual(['literal']);
+      expect(await search('Reference 555-01')).toEqual([]);
+      expect(await search('Unknown 555\u201101')).toEqual([]);
+    },
+  );
+
   it('matches formatted phone fragments while keeping subject, customer and status filters literal', async () => {
     const store = getStore();
     await store.put('threads', 'phone', MID, seedThread('phone', { priority: 'urgent' }));

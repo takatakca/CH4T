@@ -15,6 +15,48 @@ function order(id: string, at: number, owner = customer) {
   return { id, createdTime: at, total: 1200, state: 'open', customers: { elements: [{ id: owner }] } };
 }
 describe('Clover orders for the customer on a case', () => {
+  it('refuses an oversized history page instead of signalling the end of the history', async () => {
+    fakeClover([
+      (u) => u.pathname.endsWith('/orders')
+        ? { elements: Array.from({ length: 101 }, (_, i) => order('extra' + i, i + 1)) }
+        : undefined,
+    ]);
+    await connect();
+    await expect(customerHistoryPage(MID, customer, 0)).rejects.toThrow('Clover order history is unavailable.');
+  });
+
+  it('retries the same offset without indexing an oversized page', async () => {
+    const offsets: number[] = [];
+    fakeClover([
+      (u) => {
+        if (!u.pathname.endsWith('/orders')) return;
+        offsets.push(Number(u.searchParams.get('offset')));
+        if (offsets.length === 1)
+          return { elements: Array.from({ length: 100 }, (_, i) => order('first' + i, i + 1, 'OTHER')) };
+        if (offsets.length === 2)
+          return { elements: Array.from({ length: 101 }, (_, i) => order('bad' + i, 1000 + i)) };
+        return { elements: [order('valid', 200)] };
+      },
+    ]);
+    await connect();
+    await expect(latestOrderId(MID, customer)).rejects.toThrow('Clover order history is unavailable.');
+    expect(await latestOrderId(MID, customer)).toBe('valid');
+    expect(offsets).toEqual([0, 100, 100]);
+    expect(await latestOrderId(MID, 'OTHER')).toBe('first99');
+  });
+
+  it('uses only representable positive millisecond timestamps for history and latest order', async () => {
+    fakeClover([
+      (u) => u.pathname.endsWith('/orders')
+        ? { elements: [order('valid', 200), order('outside', 8.64e15 + 1), order('fraction', 201.5), order('zero', 0)] }
+        : undefined,
+    ]);
+    await connect();
+    const page = await customerHistoryPage(MID, customer, 0);
+    expect(page.orders.map((o) => o.id)).toEqual(['valid']);
+    expect(await latestOrderId(MID, customer)).toBe('valid');
+  });
+
   it('pages the documented merchant orders collection and exposes only the requested customer', async () => {
     const calls = fakeClover([
       (u) => {

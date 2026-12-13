@@ -32,7 +32,7 @@ export async function inboxPage(mid: string, f: Filters, index = 1, now = new Da
   const page = Number.isSafeInteger(index) && index > 0 ? Math.min(index, 100000000) : 1;
   // Stored phones use E.164. Keep the literal query for names and subjects, even
   // when it looks like a number, and only strip separators from a phone-only term.
-  const compact = f.text.replace(/[\s().-]/g, '');
+  const compact = f.text.replace(/[\s().\u2010-\u2015\u2212-]/g, '');
   const phoneFragment = compact !== f.text && /^\+?\d+$/.test(compact) ? compact : null;
   const store = getStore();
   if (store.mode === 'memory') {
