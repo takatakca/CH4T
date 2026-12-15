@@ -15,6 +15,56 @@ function order(id: string, at: number, owner = customer) {
   return { id, createdTime: at, total: 1200, state: 'open', customers: { elements: [{ id: owner }] } };
 }
 describe('Clover orders for the customer on a case', () => {
+  it('does not retain an order from a failed page when retrying the same offset', async () => {
+    const offsets: number[] = [];
+    fakeClover([
+      (u) => {
+        if (!u.pathname.endsWith('/orders')) return;
+        offsets.push(Number(u.searchParams.get('offset')));
+        if (offsets.length === 1)
+          return { elements: Array.from({ length: 100 }, (_, i) => order('first' + i, i + 1, 'OTHER')) };
+        if (offsets.length === 2) return { elements: [order('stale', 900), null] };
+        return { elements: [order('confirmed', 200)] };
+      },
+    ]);
+    await connect();
+    await expect(latestOrderId(MID, customer)).rejects.toThrow();
+    expect(await latestOrderId(MID, customer)).toBe('confirmed');
+    expect(offsets).toEqual([0, 100, 100]);
+    expect(await latestOrderId(MID, 'OTHER')).toBe('first99');
+  });
+
+  it.each([
+    { ...order('bad', 100), id: 42 },
+    { ...order('bad', 100), customers: { elements: [{ id: customer }, null] } },
+    { ...order('bad', 100), customers: { elements: [{ id: '  ' }] } },
+    { ...order('bad', 100), customers: { elements: 'invalid' } },
+  ])('rejects malformed associations or identifiers consistently (case %#)', async (bad) => {
+    fakeClover([(u) => u.pathname.endsWith('/orders') ? { elements: [bad] } : undefined]);
+    await connect();
+    await expect(customerHistoryPage(MID, customer, 0)).rejects.toThrow('Clover order history is unavailable.');
+    await expect(latestOrderId(MID, customer)).rejects.toThrow('Clover order history is unavailable.');
+  });
+
+  it('keeps anonymous orders unassigned and omits unusable amounts and states', async () => {
+    fakeClover([
+      (u) => u.pathname.endsWith('/orders') ? {
+        elements: [
+          { id: 'anonymous', createdTime: 300 },
+          { ...order('incomplete', 200), total: 1.5, state: { label: 'unknown' } },
+          { ...order('free', 100), total: 0 },
+        ],
+      } : undefined,
+    ]);
+    await connect();
+    const page = await customerHistoryPage(MID, customer, 0);
+    expect(page.orders).toMatchObject([
+      { id: 'incomplete', totalCents: null, state: null },
+      { id: 'free', totalCents: 0, state: 'open' },
+    ]);
+    expect(await latestOrderId(MID, customer)).toBe('incomplete');
+  });
+
   it('refuses an oversized history page instead of signalling the end of the history', async () => {
     fakeClover([
       (u) => u.pathname.endsWith('/orders')

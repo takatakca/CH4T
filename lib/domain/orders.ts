@@ -22,15 +22,25 @@ function isOrderTime(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 8.64e15;
 }
 
+// Validate the whole page before advancing the offset or mutating the shared index.
+// A retry must never inherit a partial result from a rejected page.
+function validOrderRow(order: CloverOrder): boolean {
+  if (!order || typeof order.id !== 'string' || !order.id.trim()) return false;
+  if (order.customers == null) return true;
+  const customers = order.customers.elements;
+  return Array.isArray(customers) && customers.every((c) => c && typeof c.id === 'string' && !!c.id.trim());
+}
+
 async function orderPage(mid: string, offset: number) {
   const r = await cloverGet<{ elements?: CloverOrder[] }>(mid, mpath(mid, '/orders'), {
     expand: 'customers',
     limit: PAGE_SIZE,
     offset,
   });
-  if (!r.ok || !Array.isArray(r.json?.elements) || r.json.elements.length > PAGE_SIZE)
+  const page = r.json?.elements;
+  if (!r.ok || !Array.isArray(page) || page.length > PAGE_SIZE || !page.every(validOrderRow))
     throw new Error('Clover order history is unavailable.');
-  return r.json.elements;
+  return page;
 }
 export async function customerHistoryPage(mid: string, customerId: string, offset: number) {
   const page = await orderPage(mid, offset);
@@ -40,8 +50,8 @@ export async function customerHistoryPage(mid: string, customerId: string, offse
       orders.push({
         id: o.id,
         createdTime: o.createdTime,
-        totalCents: Number.isFinite(o.total) ? o.total! : null,
-        state: o.state ?? null,
+        totalCents: Number.isSafeInteger(o.total) ? o.total! : null,
+        state: typeof o.state === 'string' ? o.state : null,
       });
     }
   const activity = await orderActivity(
