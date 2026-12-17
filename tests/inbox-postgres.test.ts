@@ -48,12 +48,12 @@ describe.skipIf(!process.env.CH4T_TEST_DATABASE_URL)('PostgreSQL support inbox',
       expect(pages[0].total).toBe(33);
       expect((await inboxPage(mid, filters({ text: 'unknown' }))).total).toBe(0);
       expect((await inboxPage(mid, filters({ text: 'DELIVERY' }), 100)).page).toBe(3);
-      for (const text of ['(514) 555-0101', '+1 514 555 0101', '514.555', '5550101']) {
+      for (const text of ['(514) 555-0101', '+1 514 555 0101', '514.555', '5550101', '(514)\u00a0555\u20110101', '+1 514\u2013555\u20130101']) {
         const found = await inboxPage(mid, filters({ text }));
         expect(found.rows.map((row) => row.id)).toEqual([t.id]);
+        expect((await inboxPage(mid, filters({ text }), 1, new Date(), false)).total).toBe(0);
       }
       expect((await inboxPage(mid, filters({ text: 'unknown 514-555' }))).total).toBe(0);
-      expect((await inboxPage(mid, filters({ text: '(514) 555-0101' }), 1, new Date(), false)).total).toBe(0);
       const results = await Promise.all(
         [1, 2].map((i) =>
           triage(mid, t.id, { version: 0, note: String(i), workflow: 'follow-up' }, 'agent', true),
